@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.2
+
+- Added MagicDNS and malw.link as DNS-over-HTTPS options.
+- The Telegram proxy tries the next route if the server stalls during the WebSocket upgrade. It records success after receiving data.
+
 ## 1.0.1
 
 - **Smart mode knows blocked sites in advance.** The community's list is refreshed on the Mac every day — such

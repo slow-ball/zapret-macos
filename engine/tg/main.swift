@@ -252,14 +252,21 @@ final class WSUpstream: Upstream {
     }
 
     func receive(_ handler: @escaping ([UInt8]?) -> Void) {
-        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, done, error in
-            if let data, !data.isEmpty {
-                self.buffer += Array(data)
-                while let payload = self.nextFrame() {
-                    if let payload { handler(payload) } else { handler(nil); return }
-                }
+        func drainFrames() -> Bool {
+            while let frame = nextFrame() {
+                guard let payload = frame else { handler(nil); return false }
+                handler(payload)
             }
-            if done || error != nil { handler(nil) } else { self.receive(handler) }
+            return true
+        }
+        guard drainFrames() else { return }
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, done, error in
+            if let data { self.buffer += Array(data) }
+            if done || error != nil {
+                if drainFrames() { handler(nil) }
+            } else {
+                self.receive(handler)
+            }
         }
     }
 
@@ -437,8 +444,17 @@ func connect(_ host: String, _ port: UInt16, sni: String?, wait: Double = 8, _ d
 /// the upgrade to WebSocket at `domain`/apiws, at `address` (or where the name points): the handler gets the
 /// WebSocket, or nil
 func openWebSocket(_ domain: String, at address: String? = nil, wait: Double = 8, _ done: @escaping (WSUpstream?) -> Void) {
+    let deadline = DispatchTime.now() + wait
     connect(address ?? domain, 443, sni: domain, wait: wait) { conn in
         guard let conn else { return done(nil) }
+        var finished = false
+        func finish(_ ws: WSUpstream?) {
+            guard !finished else { return }
+            finished = true
+            if ws == nil { conn.cancel() }
+            done(ws)
+        }
+        queue.asyncAfter(deadline: deadline) { finish(nil) }
         let key = Data(randomBytes(16)).base64EncodedString()
         let req = "GET /apiws HTTP/1.1\r\nHost: \(domain)\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
             + "Sec-WebSocket-Key: \(key)\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n"
@@ -446,21 +462,20 @@ func openWebSocket(_ domain: String, at address: String? = nil, wait: Double = 8
         var head: [UInt8] = []
         func readHead() {
             conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, isDone, error in
+                guard !finished else { return }
                 if let data { head += Array(data) }
                 if let end = head.firstRange(of: Array("\r\n\r\n".utf8)) {
                     let status = String(decoding: head[..<end.lowerBound], as: UTF8.self)
                     guard status.hasPrefix("HTTP/1.1 101") else {
-                        conn.cancel()
-                        return done(nil)
+                        return finish(nil)
                     }
                     let ws = WSUpstream(conn: conn)
                     // whatever came after the headers is the beginning of the frames
                     ws.buffer = Array(head[end.upperBound...])
-                    return done(ws)
+                    return finish(ws)
                 }
                 if isDone || error != nil || head.count > 16384 {
-                    conn.cancel()
-                    return done(nil)
+                    return finish(nil)
                 }
                 readHead()
             }
@@ -507,7 +522,6 @@ final class Session {
                     State.failed()
                     return close()
                 }
-                State.reached()
                 upstream = up
                 opened = Date()
                 up.send(relayInit)
@@ -516,6 +530,7 @@ final class Session {
                 up.receive { [self] data in
                     guard let data else { return close() }
                     if data.isEmpty { return }
+                    if down == 0 { State.reached() }
                     down += data.count
                     send(ciphers.toClient.update(ciphers.fromTelegram.update(data)))
                 }
@@ -626,6 +641,7 @@ final class Session {
         if upstream != nil, up > 0, down == 0, secs >= 3 {
             // Telegram never answered: a relay that takes connections and passes nothing is set aside, the next
             // connection goes another way
+            State.failed()
             log("DC\(dc) via \(via): no answer from Telegram in \(secs) s (sent \(up) B)")
             if let relay {
                 relayDown[relay] = Date()
@@ -735,8 +751,9 @@ func check(host: String, port: UInt16, secret: [UInt8], dc: Int) -> Never {
         }
     }
     attempt(0)
-    queue.asyncAfter(deadline: .now() + 15) {
-        finish(false, "FAIL: no reply in 15s (got \(buf.count) bytes)")
+    // One direct WebSocket and three relay attempts can precede the final TCP attempt.
+    queue.asyncAfter(deadline: .now() + 30) {
+        finish(false, "FAIL: no reply in 30s (got \(buf.count) bytes)")
     }
     dispatchMain()
 }

@@ -198,8 +198,9 @@ struct MenuPanel: View {
             } else {
                 Menu {
                     dnsItem("", L("Выкл"))
-                    dnsItem("webshift", "WebShift DNS")
-                    dnsItem("dnsai", "DNS-AI")
+                    ForEach(DNSProvider.allCases, id: \.self) { provider in
+                        dnsItem(provider.rawValue, provider.name)
+                    }
                 } label: {
                     PillMenuLabel(text: dnsShort(model.dns))
                 }
@@ -221,20 +222,12 @@ struct MenuPanel: View {
     }
 
     private func dnsName(_ id: String) -> String {
-        switch id {
-        case "webshift": "WebShift DNS"
-        case "dnsai": "DNS-AI"
-        default: L("Выкл")
-        }
+        DNSProvider(rawValue: id)?.name ?? L("Выкл")
     }
 
     /// the pill is narrow: the names without "DNS"
     private func dnsShort(_ id: String) -> String {
-        switch id {
-        case "webshift": "WebShift"
-        case "dnsai": "DNS-AI"
-        default: L("Выкл")
-        }
+        id == DNSProvider.webshift.rawValue ? "WebShift" : dnsName(id)
     }
 
     private var dnsState: String {

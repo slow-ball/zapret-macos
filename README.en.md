@@ -86,7 +86,7 @@ password is needed once, for the macOS firewall rules; after that the app runs z
 but only through a fixed set of commands. The engine runs without root.
 
 The Telegram proxy decrypts nothing: the data is encrypted by Telegram itself. The DNS for neural networks
-are third-party free services (WebShift DNS, DNS-AI): they see which sites you open.
+are third-party free services (WebShift DNS, DNS-AI, MagicDNS, malw.link): they see which sites you open.
 </details>
 
 <details>

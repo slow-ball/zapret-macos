@@ -146,7 +146,7 @@ zapret-macos $VERSION
                                  --auto — apply without asking, --quick — only the Windows version's)
   zapret.sh diag                 diagnostics
   zapret.sh dns                  use DNS 1.1.1.1 / 8.8.8.8 for the active connection
-  zapret.sh dns webshift|dnsai|off|status
+  zapret.sh dns webshift|dnsai|magicdns|malw|off|status
                                  encrypted DNS for neural networks and services closed to Russia
   zapret.sh autostart [on|off]   start at boot
   zapret.sh watchdog [on|off]    self-repair
@@ -190,7 +190,7 @@ zapret-macos $VERSION
                                  --auto — применить без вопроса, --quick — только Windows-версии)
   zapret.sh diag                 диагностика
   zapret.sh dns                  поставить DNS 1.1.1.1 / 8.8.8.8 для активного подключения
-  zapret.sh dns webshift|dnsai|off|status
+  zapret.sh dns webshift|dnsai|magicdns|malw|off|status
                                  зашифрованный DNS для нейросетей и закрытых для России сервисов
   zapret.sh autostart [on|off]   автозапуск при загрузке
   zapret.sh watchdog [on|off]    автопочинка

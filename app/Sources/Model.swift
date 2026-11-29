@@ -29,7 +29,7 @@ final class AppModel {
     var remoteVersion: String?
     var checkingUpdates = false
     var integrity = Integrity.Result.checking
-    /// the DNS for services closed to Russia whose profile is installed: "", "webshift" or "dnsai"
+    /// the DNS for services closed to Russia whose profile is installed, or empty for system DNS
     var dns = ""
     /// chosen, macOS waits for the user to confirm the profile in System Settings
     var dnsPending: String?

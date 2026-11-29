@@ -3,12 +3,14 @@
 
 # encrypted DNS of other people for services that are closed to Russia (neural networks and the like):
 # for those they answer with the addresses of their servers abroad, other sites resolve as usual.
-# id|name|DoH URL|addresses for the first connection|identifier of the profile on their own site
+# id|name|DoH URL|addresses for the first connection|identifiers of the profiles on their own site
 dns_providers()
 {
 	cat <<'EOF2'
 webshift|WebShift DNS|https://d.webshiftvpn.ru/dns-query|31.31.207.68|ru.webshiftvpn.dns
 dnsai|DNS-AI|https://dns.dns-ai.ru/dns-query|194.87.196.13 45.151.102.219|ru.dns-ai.profile
+magicdns|MagicDNS|https://dns.magicdns.ru/dns-query|217.144.190.216 109.120.187.249|ru.magicdns.dns.doh.main ru.magicdns.dns.dot.main
+malw|malw.link|https://dns.malw.link/dns-query|179.254.166.171 164.5.224.81|com.notjakob.apple-dns.3be4b4f7-2416-4264-874d-685deb49e9fa
 EOF2
 }
 
@@ -20,10 +22,12 @@ installed_profiles() { profiles list 2>/dev/null | sed -n 's/.*profileIdentifier
 # the provider whose profile is installed, ours or from its site; nothing if none
 dns_active()
 {
-	local ids id
+	local ids id theirs t
 	ids=$(installed_profiles)
 	while IFS='|' read -r id _ _ _ theirs; do
-		printf '%s\n' "$ids" | grep -qxF -e "com.zapret-macos.dns.$id" -e "$theirs" && { echo "$id"; return; }
+		for t in "com.zapret-macos.dns.$id" $theirs; do
+			printf '%s\n' "$ids" | grep -qxF -e "$t" && { echo "$id"; return; }
+		done
 	done < <(dns_providers)
 }
 
@@ -82,11 +86,12 @@ EOF2
 # removes the profiles of every provider (ours and those from their sites) except $1
 dns_remove_others()
 {
-	local id theirs
+	local id theirs t
 	while IFS='|' read -r id _ _ _ theirs; do
 		[ "$id" = "$1" ] && continue
-		profiles remove -identifier "com.zapret-macos.dns.$id" >/dev/null 2>&1
-		profiles remove -identifier "$theirs" >/dev/null 2>&1
+		for t in "com.zapret-macos.dns.$id" $theirs; do
+			profiles remove -identifier "$t" >/dev/null 2>&1
+		done
 	done < <(dns_providers)
 }
 
@@ -100,7 +105,7 @@ dns_remove_ours()
 }
 
 # dns: public DNS 1.1.1.1 for the active connection (some providers answer YouTube with a stub).
-# dns webshift|dnsai: that provider for the whole system — macOS installs the profile only after the
+# dns webshift|dnsai|magicdns|malw: that provider for the whole system — macOS installs the profile only after the
 # user confirms it in System Settings, so the profile opens there. dns off: no provider.
 # dns status [--json]
 cmd_dns()
@@ -125,7 +130,7 @@ cmd_dns()
 			;;
 		*)
 			need_root dns "$1"
-			[ -n "$(dns_field "$1" 1)" ] || die "dns: %s" "webshift, dnsai, off, status"
+			[ -n "$(dns_field "$1" 1)" ] || die "dns: %s" "$(dns_providers | cut -d"|" -f1 | tr "\n" " ")off status"
 			local f
 			f=/tmp/zapret-dns-$1.mobileconfig
 			dns_profile "$1" "$f"

@@ -219,19 +219,12 @@ struct SiteCheckCard: View {
                         : "Это не провайдер, а сам сервис. Включённый DNS его не открывает — попробуйте другой."
                 )
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    if r.dns != "webshift" {
+                Menu("DNS") {
+                    ForEach(DNSProvider.allCases.filter { $0.rawValue != r.dns }, id: \.self) { provider in
                         Button {
-                            Task { await model.setDNS("webshift") }
+                            Task { await model.setDNS(provider.rawValue) }
                         } label: {
-                            Text(verbatim: "WebShift DNS")
-                        }
-                    }
-                    if r.dns != "dnsai" {
-                        Button {
-                            Task { await model.setDNS("dnsai") }
-                        } label: {
-                            Text(verbatim: "DNS-AI")
+                            Text(verbatim: provider.name)
                         }
                     }
                 }

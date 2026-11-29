@@ -1,5 +1,18 @@
 import AppKit
 
+enum DNSProvider: String, CaseIterable {
+    case webshift, dnsai, magicdns, malw
+
+    var name: String {
+        switch self {
+        case .webshift: "WebShift DNS"
+        case .dnsai: "DNS-AI"
+        case .magicdns: "MagicDNS"
+        case .malw: "malw.link"
+        }
+    }
+}
+
 /// The DNS for neural networks
 extension AppModel {
     func refreshDNS() async {

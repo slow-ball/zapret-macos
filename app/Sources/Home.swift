@@ -412,7 +412,7 @@ struct TelegramSheet: View {
     }
 }
 
-/// The DNS for neural networks and services closed to Russia: off or one of two providers
+/// The DNS for neural networks and services closed to Russia: off or one of the listed providers
 struct DNSCard: View {
     @Environment(AppModel.self) private var model
 
@@ -428,10 +428,11 @@ struct DNSCard: View {
             }
             Picker("DNS", selection: Binding(get: { model.dnsPending ?? model.dns }, set: { v in Task { await model.setDNS(v) } })) {
                 Text("Выкл").tag("")
-                Text(verbatim: "WebShift DNS").tag("webshift")
-                Text(verbatim: "DNS-AI").tag("dnsai")
+                ForEach(DNSProvider.allCases, id: \.self) { provider in
+                    Text(verbatim: provider.name).tag(provider.rawValue)
+                }
             }
-            .labelsHidden().pickerStyle(.segmented)
+            .labelsHidden().pickerStyle(.menu)
             .disabled(model.busy)
             if model.dnsPending != nil {
                 HStack(spacing: 10) {
