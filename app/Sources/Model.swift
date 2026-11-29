@@ -33,6 +33,7 @@ final class AppModel {
     var dns = ""
     /// chosen, macOS waits for the user to confirm the profile in System Settings
     var dnsPending: String?
+    var dnsProbe = Health.State.unknown
     var integrityNotified: String?
     /// the changes of the installed version, shown once after an update
     var whatsNew: String?

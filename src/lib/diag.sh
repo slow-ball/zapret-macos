@@ -21,7 +21,7 @@ cmd_diag()
 {
 	need_root diag "$@"
 	[ "$1" = --tags ] && DIAG_TAGS=1
-	local u p rv
+	local u p rv tg_result
 	echo "${B}zapret-macos $VERSION${N}, macOS $(sw_vers -productVersion), $(uname -m)"
 	echo
 
@@ -35,10 +35,11 @@ cmd_diag()
 	if telegram_on; then
 		if ! telegram_running; then
 			bad "прокси для Telegram не запущен — включить заново"; hint telegram
-		elif telegram_test >/dev/null 2>&1; then
+		elif tg_result=$(telegram_test 2>&1); then
 			ok "Telegram отвечает через прокси (127.0.0.1:%s)" "$(telegram_port)"
 		else
 			bad "прокси для Telegram запущен, но Telegram через него не отвечает"; hint telegram
+			[ -z "$tg_result" ] || say "    MTProto: %s" "$tg_result"
 			telegram_paths
 		fi
 		flowseal_tg_running && { warn "запущено приложение TG WS Proxy — его лучше закрыть, прокси уже встроен"; hint quit-flowseal; }

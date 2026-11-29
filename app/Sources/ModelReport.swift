@@ -23,7 +23,7 @@ extension AppModel {
             "zapret \(status.version), macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(machine)",
             "стратегия: \(status.strategy), сайты: \(status.scope), игры: \(status.game)",
             "автопочинка: \(status.autofix), автообновление: \(status.autoupdate), VPN: \(status.vpn), IPv6: \(status.ipv6)",
-            "Telegram: \(status.telegram ? (status.telegramRunning ? "прокси работает" : "прокси не запущен") : "выключен")",
+            "Telegram: \(status.telegramState.title)",
             "DNS для нейросетей: \(dns.isEmpty ? "выкл" : dns)",
             "",
             "YouTube: \(state(youtube)); Discord: \(state(discord)); голос Discord: \(state(voice))",

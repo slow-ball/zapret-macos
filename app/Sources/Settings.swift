@@ -58,7 +58,7 @@ struct SettingsPage: View {
             SettingsGroup(title: "Сервисы") {
                 SettingsRow(
                     symbol: "paperplane.fill", tint: Theme.telegram, title: "Прокси для Telegram",
-                    text: s.telegram ? (s.telegramRunning ? "Работает" : "Не запущен") : "Выключен"
+                    text: s.telegramState == .unreachable ? "Telegram не отвечает" : s.telegram ? (s.telegramRunning ? "Работает" : "Не запущен") : "Выключен"
                 ) {
                     Button("Настроить…") { telegramSheet = true }.buttonStyle(PillButtonStyle(tint: .gray))
                 }

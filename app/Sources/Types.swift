@@ -1,5 +1,27 @@
 import Foundation
 
+enum TelegramState {
+    case off, stopped, unreachable, ready, connected
+
+    var title: String {
+        switch self {
+        case .off: L("прокси выключен")
+        case .stopped: L("прокси не запущен")
+        case .unreachable: L("Telegram не отвечает")
+        case .ready: L("прокси работает")
+        case .connected: L("Прокси работает, Telegram подключён")
+        }
+    }
+
+    var health: Health.State {
+        switch self {
+        case .off: .unknown
+        case .stopped, .unreachable: .fail
+        case .ready, .connected: .ok(nil)
+        }
+    }
+}
+
 struct Status: Decodable, Equatable {
     var version = ""
     /// the version before the last update, if the app can go back to it (3.0 or later)
@@ -24,6 +46,12 @@ struct Status: Decodable, Equatable {
     var telegramConnected = false
     /// the proxy itself reaches Telegram (it notes every try): connected to a proxy that can't is no help
     var telegramReachable = true
+    var telegramState: TelegramState {
+        guard telegram else { return .off }
+        guard telegramRunning else { return .stopped }
+        guard telegramReachable else { return .unreachable }
+        return telegramConnected ? .connected : .ready
+    }
     var telegramLink = ""
     var flowsealTelegram = false
     /// the fresh strategies in use (pack.sh): "1.10.4+20261023.2006", empty — the release's

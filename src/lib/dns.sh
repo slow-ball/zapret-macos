@@ -104,6 +104,29 @@ dns_remove_ours()
 	done < <(dns_providers)
 }
 
+# Probe the configured DoH endpoint with one A query for example.com. Verify the DNS header
+# and require an answer, so a captive portal or an HTTP error page cannot count as DNS.
+dns_probe()
+{
+	local url host addrs ip reply hi lo answers
+	url=$(dns_field "$1" 3)
+	[ -n "$url" ] || return 2
+	host=${url#https://}; host=${host%%/*}
+	addrs=$(dns_field "$1" 4)
+	reply=$(mktemp) || return 1
+	for ip in $addrs; do
+		if curl -fsS --max-time 4 --resolve "$host:443:$ip" -H 'Accept: application/dns-message' \
+			-o "$reply" "$url?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE" 2>/dev/null &&
+			read -r hi lo answers < <(od -An -tu1 -N12 "$reply" | awk 'NF == 12 && $1 == 0 && $2 == 0 && $5 == 0 && $6 == 1 { print $3, $4, ($7 * 256 + $8) }') &&
+			[ "$hi" -ge 128 ] && [ "$((lo % 16))" -eq 0 ] && [ "$answers" -gt 0 ]; then
+			rm -f "$reply"
+			return 0
+		fi
+	done
+	rm -f "$reply"
+	return 1
+}
+
 # dns: public DNS 1.1.1.1 for the active connection (some providers answer YouTube with a stub).
 # dns webshift|dnsai|magicdns|malw: that provider for the whole system — macOS installs the profile only after the
 # user confirms it in System Settings, so the profile opens there. dns off: no provider.
@@ -112,6 +135,7 @@ cmd_dns()
 {
 	case "$1" in
 		"") dns_public ;;
+		probe) dns_probe "$2" ;;
 		status)
 			need_root dns status "$2"
 			local a

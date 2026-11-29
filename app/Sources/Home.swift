@@ -134,23 +134,16 @@ struct HomePage: View {
 
     private var telegramCard: some View {
         let s = model.status
-        let stuck = s.telegramRunning && !s.telegramReachable
-        let state: Health.State = !s.telegram ? .unknown : s.telegramRunning && !stuck ? .ok(nil) : .fail
-        let connected = s.telegramRunning && s.telegramConnected && !stuck
+        let state = s.telegramState
         var button: (LocalizedStringKey, () -> Void)?
-        if stuck {
+        if state == .unreachable {
             button = ("Исправить", { Task { await model.restartTelegram() } })
-        } else if !connected {
+        } else if state != .connected {
             button = (s.telegramRunning ? "Подключить" : "Включить", { Task { await model.connectTelegramFully() } })
         }
         return ServiceCard(
-            name: "Telegram", symbol: "paperplane.fill", tint: Theme.telegram, state: state,
-            detail: !s.telegram
-                ? L("прокси выключен")
-                : !s.telegramRunning
-                    ? L("прокси не запущен")
-                    : stuck ? L("Telegram не отвечает") : L("прокси работает"),
-            button: button, done: connected ? "Подключено" : nil,
+            name: "Telegram", symbol: "paperplane.fill", tint: Theme.telegram, state: state.health,
+            detail: state.title, button: button, done: state == .connected ? "Подключено" : nil,
             busy: model.telegramBusy, tap: { telegramSheet = true })
     }
 }
@@ -360,15 +353,9 @@ struct TelegramSheet: View {
             if s.telegram {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        StatusDot(state: s.telegramRunning && s.telegramReachable ? .ok(nil) : .fail)
-                        Text(
-                            !s.telegramRunning
-                                ? "Прокси не запущен"
-                                : !s.telegramReachable
-                                    ? "Прокси работает, но не достаёт до Telegram"
-                                    : s.telegramConnected ? "Прокси работает, Telegram подключён" : "Прокси работает"
-                        )
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        StatusDot(state: s.telegramState.health)
+                        Text(verbatim: s.telegramState.title)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
                         Spacer()
                         if !s.telegramRunning || !s.telegramReachable {
                             Button("Перезапустить") { Task { await s.telegramRunning ? model.restartTelegram() : model.setTelegram(true) } }
@@ -443,8 +430,14 @@ struct DNSCard: View {
                     Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: .purple))
                 }
             } else if !model.dns.isEmpty {
-                Label("Работает для всей системы", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ok)
+                HStack {
+                    StatusDot(state: model.dnsProbe)
+                    Text(model.dnsProbeTitle).font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                    Button("Проверить DNS") { Task { await model.testDNS(retry: true) } }
+                        .buttonStyle(PillButtonStyle(tint: .gray))
+                        .disabled(model.dnsProbe == .checking)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -452,6 +445,9 @@ struct DNSCard: View {
         .glassCard()
         .animation(Theme.spring, value: model.dnsPending)
         .animation(Theme.spring, value: model.dns)
-        .task { await model.refreshDNS() }
+        .task {
+            await model.refreshDNS()
+            await model.testDNS()
+        }
     }
 }

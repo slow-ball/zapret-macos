@@ -67,15 +67,31 @@ telegram_repair()
 # through the engine) — Telegram's own addresses, the relays, the data center itself
 telegram_paths()
 {
-	local out d r n c
+	local out route stage direct relays count dc
 	out=$(sudo -u nobody "$TG_BIN" paths 2 2>/dev/null)
-	d=$(grep -c '^ok direct' <<<"$out")
-	r=$(grep -c '^ok relay' <<<"$out")
-	n=$(grep -c ' relay ' <<<"$out")
-	c=$(grep -c '^ok dc' <<<"$out")
-	say "    %sадреса Telegram: %s · посредники: %s из %s · дата-центр напрямую: %s%s" "${D}" \
-		"$(if [ "$d" -gt 0 ]; then msg "открыты"; else msg "закрыты"; fi)" "$r" "$n" \
-		"$(if [ "$c" -gt 0 ]; then msg "открыт"; else msg "закрыт"; fi)" "${N}"
+	if ! grep -Eq '^(ok|no) (direct|dc|relay).* (dns|tcp|tls|websocket|ready)$' <<<"$out"; then
+		direct=$(grep -c '^ok direct' <<<"$out")
+		relays=$(grep -c '^ok relay' <<<"$out")
+		count=$(grep -c ' relay ' <<<"$out")
+		dc=$(grep -c '^ok dc' <<<"$out")
+		say "    %sадреса Telegram: %s · посредники: %s из %s · дата-центр напрямую: %s%s" "${D}" \
+			"$(if [ "$direct" -gt 0 ]; then msg "открыты"; else msg "закрыты"; fi)" "$relays" "$count" \
+			"$(if [ "$dc" -gt 0 ]; then msg "открыт"; else msg "закрыт"; fi)" "${N}"
+		return
+	fi
+	while read -r _ route; do
+		stage=${route##* }
+		route=${route% *}
+		case "$stage" in
+			dns) stage=$(msg "ошибка DNS") ;;
+			tcp) stage=$(msg "нет соединения TCP") ;;
+			tls) stage=$(msg "сбой TLS") ;;
+			websocket) stage=$(msg "не открылся WebSocket") ;;
+			ready) stage=$(msg "транспорт доступен") ;;
+			*) continue ;;
+		esac
+		say "    %s: %s" "$route" "$stage"
+	done <<<"$out"
 }
 
 # the relays of tg-ws-proxy's community on Cloudflare, fresh: where a provider blocks the addresses of Telegram
@@ -85,7 +101,7 @@ telegram_relays()
 	local tmp
 	tmp=$(mktemp)
 	if curl -fsSL -m 15 -o "$tmp" "https://raw.githubusercontent.com/Flowseal/tg-ws-proxy/main/.github/cfproxy-domains.txt" &&
-		[ "$(grep -cxE '[a-z0-9.-]+\.com' "$tmp")" -ge 3 ] && ! grep -vqxE '[a-z0-9.-]+\.com|#.*|' "$tmp"; then
+		awk '/^[a-z0-9.-]+\.com$/ { count++; next } /^#|^$/ { next } { invalid = 1 } END { exit (invalid || count < 3) }' "$tmp"; then
 		cp "$tmp" "$(dirname "$TG_BIN")/cf-domains.txt"
 		chmod 644 "$(dirname "$TG_BIN")/cf-domains.txt"
 	fi

@@ -19,7 +19,10 @@ extension AppModel {
         guard installed, !demo else { return }
         struct S: Decodable { let dns: String }
         let r = await Shell.run(["dns", "status", "--json"], root: true)
-        if let s = try? JSONDecoder().decode(S.self, from: Data(r.out.utf8)) { dns = s.dns }
+        if let s = try? JSONDecoder().decode(S.self, from: Data(r.out.utf8)), s.dns != dns {
+            dns = s.dns
+            dnsProbe = .unknown
+        }
     }
 
     /// another DNS: zapret prepares its profile and opens System Settings, where the user installs it;
@@ -39,12 +42,32 @@ extension AppModel {
             if dns == id {
                 dnsPending = nil
                 show(L("DNS включён"))
+                await testDNS()
                 await checkHealth(force: true)
                 return
             }
             try? await Task.sleep(for: .seconds(3))
         }
         if dnsPending == id { dnsPending = nil }
+    }
+
+    func testDNS(retry: Bool = false) async {
+        guard installed, !demo, !dns.isEmpty, dnsProbe != .checking else { return }
+        guard retry || dnsProbe == .unknown else { return }
+        let provider = dns
+        dnsProbe = .checking
+        let result = await Shell.run(["dns", "probe", provider])
+        guard dns == provider else { return }
+        dnsProbe = result.ok ? .ok(nil) : .fail
+    }
+
+    var dnsProbeTitle: String {
+        switch dnsProbe {
+        case .unknown: L("Профиль DNS установлен")
+        case .checking: L("Проверяется ответ DNS")
+        case .ok: L("Резолвер отвечает")
+        case .fail: L("Резолвер не ответил")
+        }
     }
 
     func openProfiles() {

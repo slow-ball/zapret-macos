@@ -150,19 +150,25 @@ struct MenuPanel: View {
             .frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Telegram").font(.system(size: 13, weight: .semibold))
-                Text(telegramState).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text(model.status.telegramState == .connected ? L("Подключено") : model.status.telegramState.title)
+                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
             .layoutPriority(1)
             Spacer()
             if model.telegramBusy {
                 ProgressView().controlSize(.small)
-            } else if model.status.telegramRunning && !model.status.telegramReachable {
+            } else if model.status.telegramState == .unreachable {
                 Button("Исправить") { Task { await model.restartTelegram() } }
                     .buttonStyle(PillButtonStyle(tint: Theme.warn, size: .small))
                     .fixedSize()
                     .help("Свежий список посредников и перезапуск прокси")
-            } else if model.status.telegramRunning && model.status.telegramConnected {
-                DoneBadge(text: "Подключено", size: 12)
+            } else if model.status.telegramState == .connected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.ok)
+                    .frame(width: 24, height: 24)
+                    .accessibilityLabel("Подключено")
+                    .help("Подключено")
             } else {
                 Button(model.status.telegramRunning ? "Подключить" : "Включить") {
                     Task { await model.connectTelegramFully() }
@@ -233,12 +239,6 @@ struct MenuPanel: View {
     private var dnsState: String {
         if let p = model.dnsPending { return L("ждёт подтверждения: \(dnsName(p))") }
         return model.dns.isEmpty ? L("DNS для них выключен") : L("через \(dnsName(model.dns))")
-    }
-
-    private var telegramState: String {
-        if model.status.telegramRunning && !model.status.telegramReachable { return L("Telegram не отвечает") }
-        if model.status.telegramRunning { return L("прокси работает") }
-        return model.status.telegram ? L("прокси не запущен") : L("прокси выключен")
     }
 
     private var actions: some View {

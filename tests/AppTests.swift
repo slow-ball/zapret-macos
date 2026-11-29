@@ -48,6 +48,16 @@ struct AppTests {
         eq("кривой ключ: остальное на месте", odd?.running, true)
         eq("кривой ключ: свой по умолчанию", odd?.found, 0)
         eq("старый скрипт: Telegram не подключён", old?.telegramConnected, false)
+        var telegram = Status()
+        eq("прокси выключен", telegram.telegramState, .off)
+        telegram.telegram = true
+        eq("прокси остановлен", telegram.telegramState, .stopped)
+        telegram.telegramRunning = true
+        eq("прокси ждёт клиента", telegram.telegramState, .ready)
+        telegram.telegramConnected = true
+        eq("Telegram подключён", telegram.telegramState, .connected)
+        telegram.telegramReachable = false
+        eq("соединение с локальным прокси не означает доступность Telegram", telegram.telegramState, .unreachable)
         // the keys of the ladder in words
         eq("лестница: группа видео", LadderLive.title("sn-4g5e6nsz.googlevideo.com"), "Видео YouTube · sn-4g5e6nsz")
         eq("лестница: QUIC", LadderLive.title("quic:youtube.com"), "youtube.com · QUIC")

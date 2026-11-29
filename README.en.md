@@ -4,14 +4,14 @@
 
 # zapret for macOS
 
-**YouTube, Discord and Telegram on a Mac — as if nobody were in the way.**<br>
-An app with its own engine: it finds a way for every site by itself and keeps it working.
+**YouTube, Discord and Telegram on Mac.**<br>
+zapret adapts to each site. Control it from the menu bar.
 
 [![Release](https://img.shields.io/github/v/release/slow-ball/zapret-macos)](https://github.com/slow-ball/zapret-macos/releases/latest)
 ![macOS](https://img.shields.io/badge/macOS_14+-Intel%20%7C%20Apple%20Silicon-black?logo=apple)
 [![Check](https://img.shields.io/github/actions/workflow/status/slow-ball/zapret-macos/check.yml?branch=main&label=checks)](https://github.com/slow-ball/zapret-macos/actions/workflows/check.yml)
 
-### [Download zapret.dmg](https://github.com/slow-ball/zapret-macos/releases/latest)
+### [Download zapret.dmg](https://github.com/slow-ball/zapret-macos/releases/latest/download/zapret.dmg)
 
 [Русский](README.md) · English
 
@@ -19,36 +19,17 @@ An app with its own engine: it finds a way for every site by itself and keeps it
 
 <p align="center"><img src=".github/screenshots/hero.jpg" alt="The zapret window and the menu bar panel" width="100%"></p>
 
-## What it is
+## Features
 
-Providers slow down and break connections by the site's name in their first packets. zapret changes those
-packets so the provider's filter can't read them while the site still can. No VPN: traffic goes directly,
-through no third-party servers and with no loss of speed.
-
-One button turns it on — in the menu bar, in a widget or <kbd>⌃⌥Z</kbd>. Nothing else to set up.
-
-## What makes it different
-
-- **It adapts to every site.** Instead of one setting for everything, a ladder of tricks lives in the
-  engine itself. When the provider breaks a site, the engine moves it to the next trick at once and
-  remembers the one that worked. Separately for ordinary sites, for QUIC and for Discord voice.
-- **It picks the fastest way on the go.** The engine measures the speed the browser really gets, now and
-  then tries other tricks on a share of connections and moves the site to a clearly faster one.
-  Every group of YouTube's video servers has a trick of its own.
-- **It learns by itself.** Once a day the trick most sites chose moves to the start of the ladder, and the
-  bad ones give way to new ones the generator makes from the best.
-- **It finds blocked sites by itself.** In smart mode only YouTube, Discord, Telegram, your sites, the sites
-  known to be blocked and the ones that didn't open without a bypass get it; banks, government services and the
-  rest of the internet go as they are.
-- **Its own Telegram proxy.** Built in, one button: directly through Telegram's web servers, and where those
-  are closed — through the community's relays on Cloudflare.
-- **DNS for neural networks** — for services that are closed for Russia by themselves. Only turned on by hand.
-- **It looks after itself.** It survives Wi-Fi changes, sleep, VPN and macOS updates, repairs itself, gets
-  fresh strategies every day, updates without a password — and only with signed versions.
+- **Per-site adaptation.** zapret remembers what works for websites, YouTube video and Discord voice.
+- **Smart mode.** Handles known blocked sites, failing connections and your own site list.
+- **Telegram proxy.** Connect from the menu and switch routes automatically when a connection fails.
+- **Encrypted DNS.** Choose from four providers. zapret checks the resolver after you install its profile.
+- **Signed updates.** Strategies refresh automatically. Use the menu bar, widget or <kbd>⌃⌥Z</kbd>.
 
 ## Installation
 
-1. Download **[zapret.dmg](https://github.com/slow-ball/zapret-macos/releases/latest)** and drag zapret to Applications.
+1. Download **[zapret.dmg](https://github.com/slow-ball/zapret-macos/releases/latest/download/zapret.dmg)** and drag zapret to Applications.
 2. Open zapret. If macOS refuses: **System Settings → Privacy & Security → "Open Anyway"** (once — see below why).
 3. Click **Install** and enter your Mac's password. Restart the browser.
 

@@ -22,7 +22,7 @@ codesign -v "$SRC/nfq/utunws"
 # shellcheck source=build/sdk.sh
 . "$ROOT/build/sdk.sh"
 for arch in arm64 x86_64; do
-	xcrun swiftc -O -swift-version 5 -sdk "$(app_sdk)" -target "$arch-apple-macos14.0" "$ROOT/engine/tg/main.swift" -o "$TMP/zapret-tg-$arch"
+	xcrun swiftc -O -swift-version 5 -sdk "$(app_sdk)" -target "$arch-apple-macos14.0" "$ROOT"/engine/tg/*.swift -o "$TMP/zapret-tg-$arch"
 done
 lipo -create -output "$TMP/zapret-tg" "$TMP/zapret-tg-arm64" "$TMP/zapret-tg-x86_64"
 codesign --force -s - -i zapret-tg "$TMP/zapret-tg"

@@ -46,6 +46,14 @@ jobs:
         run: |
           xcrun swiftc -parse-as-library -swift-version 5 -D TESTING app/Sources/*.swift tests/AppTests.swift -o apptests
           ./apptests
+      - name: Telegram route selection
+        run: |
+          sources=()
+          for source in engine/tg/*.swift; do
+            [[ "$source" == engine/tg/main.swift ]] || sources+=("$source")
+          done
+          xcrun swiftc -parse-as-library -swift-version 5 "${sources[@]}" tests/TelegramRoutes.swift -o tgtests
+          ./tgtests
       - name: app builds
         run: build/app.sh dist
       - name: app screens

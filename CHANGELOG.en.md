@@ -2,8 +2,9 @@
 
 ## 1.0.2
 
-- Added MagicDNS and malw.link as DNS-over-HTTPS options.
-- The Telegram proxy tries the next route if the server stalls during the WebSocket upgrade. It records success after receiving data.
+- **Telegram** automatically tries a fallback route when TLS fails. Diagnostics show where the connection stopped.
+- **DNS** adds MagicDNS and malw.link and checks the resolver after profile installation.
+- **Menu bar** shows Telegram’s connection with a compact green checkmark.
 
 ## 1.0.1
 
