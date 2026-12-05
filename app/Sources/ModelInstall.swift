@@ -20,17 +20,28 @@ extension AppModel {
         installError = nil
         defer { installing = false }
         let dest = NSHomeDirectory() + "/zapret-macos"
-        if !FileManager.default.fileExists(atPath: dest + "/src/zapret.sh") {
+        let existing = (try? String(contentsOfFile: dest + "/src/VERSION", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let bundled = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        if !FileManager.default.fileExists(atPath: dest + "/src/zapret.sh") || bundled.compare(existing, options: .numeric) == .orderedDescending {
             guard let payload = Bundle.main.resourcePath.map({ $0 + "/project" }),
                 FileManager.default.fileExists(atPath: payload)
             else {
                 installError = L("В приложении нет файлов проекта")
                 return
             }
+            do {
+                try FileManager.default.createDirectory(atPath: dest, withIntermediateDirectories: true)
+            } catch {
+                installError = error.localizedDescription
+                return
+            }
             let copy = Process()
-            copy.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            copy.arguments = [payload, dest]
-            try? copy.run()
+            copy.executableURL = URL(fileURLWithPath: "/usr/bin/rsync")
+            copy.arguments = ["-a", "--exclude", "lists/list-user.txt", "--exclude", "lists/list-exclude-user.txt", payload + "/", dest + "/"]
+            do { try copy.run() } catch {
+                installError = error.localizedDescription
+                return
+            }
             copy.waitUntilExit()
             guard copy.terminationStatus == 0 else {
                 installError = L("Не удалось скопировать файлы в \(dest)")

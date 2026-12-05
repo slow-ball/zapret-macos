@@ -404,10 +404,10 @@ probe()
 	[ "$1" = user ] && run=(sudo -u nobody)
 	for url in $TESTS; do
 		total=$((total + 1))
-		out=$("${run[@]}" curl -s -o /dev/null -m 8 -w "%{http_code} %{size_download} %{speed_download}" "$url")
+		out=$("${run[@]}" curl -q --noproxy '*' -s -o /dev/null -m 8 -w "%{http_code} %{size_download} %{speed_download}" "$url")
 		read -r code size speed <<<"$out"
 		size=${size%.*}; speed=${speed%.*}
-		if [ "${code:-000}" = 000 ]; then [ "$2" = 1 ] && break; continue; fi
+		if ! [[ $code =~ ^[23][0-9][0-9]$ ]]; then [ "$2" = 1 ] && break; continue; fi
 		if [ "$url" = "https://www.youtube.com/" ]; then
 			# DPI often lets the first ~16 KB through and then stalls the connection
 			if [ "${size:-0}" -lt 300000 ]; then [ "$2" = 1 ] && break; continue; fi
@@ -427,12 +427,12 @@ probe_base()
 	d=$(mktemp -d)
 	for url in $TESTS; do
 		n=$((n + 1))
-		curl -s -o /dev/null -m 5 -w "%{http_code} %{size_download} $url" "$url" > "$d/$n" &
+		curl -q --noproxy '*' -s -o /dev/null -m 5 -w "%{http_code} %{size_download} $url" "$url" > "$d/$n" &
 	done
 	wait
 	for url in "$d"/*; do
 		read -r code size url < "$url"
-		[ "${code:-000}" = 000 ] && continue
+		[[ $code =~ ^[23][0-9][0-9]$ ]] || continue
 		# DPI often lets the first ~16 KB through and then stalls the connection
 		[ "$url" = "https://www.youtube.com/" ] && [ "${size%.*}" -lt 300000 ] && continue
 		pass=$((pass + 1))

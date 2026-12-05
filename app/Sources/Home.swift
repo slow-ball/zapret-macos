@@ -125,8 +125,8 @@ struct HomePage: View {
     private var discordDetail: String {
         switch (model.discord, model.voice) {
         case (.checking, _), (_, .checking): L("проверяю…")
-        case (.ok, .ok): L("сайт и голос работают")
-        case (.ok, .fail): L("сайт работает, голос нет")
+        case (.ok, .ok): L("Сайт и голос доступны")
+        case (.ok, .fail): L("Сайт доступен, голос недоступен")
         case (.fail, _): L("не открывается")
         default: " "
         }
@@ -405,22 +405,25 @@ struct DNSCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                IconTile(
-                    symbol: "sparkles", gradient: LinearGradient(colors: [Color.purple.opacity(0.8), .purple], startPoint: .top, endPoint: .bottom), size: 38)
-                Text(
-                    "Нейросети и сервисы, закрытые для России, откроются через сервер выбранного DNS, остальные сайты — как обычно. Это сторонние бесплатные сервисы: им видно, какие сайты вы открываете."
-                )
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Picker("DNS", selection: Binding(get: { model.dnsPending ?? model.dns }, set: { v in Task { await model.setDNS(v) } })) {
-                Text("Выкл").tag("")
-                ForEach(DNSProvider.allCases, id: \.self) { provider in
-                    Text(verbatim: provider.name).tag(provider.rawValue)
+            HStack(spacing: 12) {
+                Image(systemName: "network").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Провайдер DNS").font(.headline)
+                    Text("Провайдер видит домены запросов.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
+                Spacer()
+                Menu {
+                    DNSChoices()
+                } label: {
+                    PillMenuLabel(text: DNSProvider(rawValue: model.dnsPending ?? model.dns)?.name ?? L("Выкл"))
+                }
+                .plainMenu().fixedSize().disabled(model.busy || model.dnsPending != nil)
             }
-            .labelsHidden().pickerStyle(.menu)
-            .disabled(model.busy)
+            if model.canRestoreDNS {
+                Button("Вернуть предыдущий DNS") { Task { await model.restoreDNS() } }
+                    .buttonStyle(PillButtonStyle(tint: .gray)).disabled(model.busy)
+            }
             if model.dnsPending != nil {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
@@ -448,6 +451,23 @@ struct DNSCard: View {
         .task {
             await model.refreshDNS()
             await model.testDNS()
+        }
+    }
+}
+
+struct DNSChoices: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        item("", L("Выкл"))
+        ForEach(DNSProvider.allCases, id: \.self) { item($0.rawValue, $0.name) }
+    }
+
+    private func item(_ id: String, _ title: String) -> some View {
+        Button {
+            Task { await model.setDNS(id) }
+        } label: {
+            if model.dns == id { Label(title, systemImage: "checkmark") } else { Text(title) }
         }
     }
 }

@@ -54,6 +54,7 @@ jobs:
           done
           xcrun swiftc -parse-as-library -swift-version 5 "${sources[@]}" tests/TelegramRoutes.swift -o tgtests
           ./tgtests
+          python3 tests/telegram_heartbeat.py ./tgtests
       - name: app builds
         run: build/app.sh dist
       - name: app screens

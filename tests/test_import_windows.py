@@ -74,6 +74,22 @@ class Skip(unittest.TestCase):
 class Release(unittest.TestCase):
     """A whole small Windows release: files, the names of fakes and the version"""
 
+    def test_incompatible_release_preserves_previous_set(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / ".service").mkdir()
+            (root / ".service/version.txt").write_text("2.0.0")
+            (root / "general.bat").write_text('start "zapret" "%BIN%winws2.exe"')
+            dst = root / "installed"
+            (dst / "strategies").mkdir(parents=True)
+            saved = dst / "strategies/general.conf.in"
+            saved.write_text("working")
+            with patch.object(iw.sys, "argv", ["import", str(root), str(dst)]):
+                with self.assertRaisesRegex(SystemExit, "2.0.0"):
+                    iw.main()
+            self.assertEqual(saved.read_text(), "working")
+
     def test_import(self):
         with tempfile.TemporaryDirectory() as d:
             win = pathlib.Path(d) / "win"

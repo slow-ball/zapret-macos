@@ -33,6 +33,11 @@ cmd_diag()
 	if watchdog_on; then ok "автопочинка включена"; else say "  %s· автопочинка выключена%s" "${D}" "${N}"; fi
 	if autoupdate_on; then ok "автообновление включено"; else say "  %s· автообновление выключено%s" "${D}" "${N}"; fi
 	if telegram_on; then
+		local last_reply reason
+		last_reply=$(awk '$1 == "active-reply" && $2 ~ /^[0-9]+$/ {print $2}' "$TG_STATE" 2>/dev/null | tail -1)
+		if [ -n "$last_reply" ]; then say "Последний ответ активной сессии Telegram · %s" "$(date -r "$last_reply" '+%Y-%m-%d %H:%M:%S')"; fi
+		reason=$(grep -F 'WebSocket heartbeat timed out' /var/log/zapret-macos-telegram.log 2>/dev/null | tail -1)
+		[ -z "$reason" ] || say "    %s" "$reason"
 		if ! telegram_running; then
 			bad "прокси для Telegram не запущен — включить заново"; hint telegram
 		elif tg_result=$(telegram_test 2>&1); then
@@ -93,9 +98,9 @@ cmd_diag()
 
 	say "%sДоступность (как в браузере)%s" "${B}" "${N}"
 	for p in https://www.youtube.com/ https://redirector.googlevideo.com/generate_204 https://discord.com/; do
-		if as_user curl -s -o /dev/null -m 8 "$p"; then ok "%s" "$p"; else bad "%s" "$p"; hint check; fi
+		if as_user curl -q --noproxy '*' -fs -o /dev/null -m 8 "$p"; then ok "%s" "$p"; else bad "%s" "$p"; hint check; fi
 	done
-	if stun_ok user; then ok "голос Discord (UDP, STUN)"; else bad "голос Discord (UDP, STUN) — подобрать стратегию"; hint check; fi
+	if stun_ok user; then ok "UDP (STUN)"; else bad "UDP (STUN) — подобрать стратегию"; hint check; fi
 	echo
 
 	rv=$(remote_version)

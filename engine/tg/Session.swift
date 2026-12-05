@@ -14,6 +14,7 @@ final class Session {
     var via = ""
     var relay: String?
     var dc = 0
+    var lastReply: Date?
     var opened = Date()
     var up = 0
     var down = 0
@@ -47,7 +48,8 @@ final class Session {
                 up.receive { [self] data in
                     guard let data else { return close() }
                     if data.isEmpty { return }
-                    if down == 0 { State.reached() }
+                    lastReply = Date()
+                    State.reached()
                     down += data.count
                     send(ciphers.toClient.update(ciphers.fromTelegram.update(data)))
                 }
@@ -109,6 +111,7 @@ final class Session {
         upstream?.close()
         client.cancel()
         sessions.removeValue(forKey: ObjectIdentifier(self))
+        if lastReply != nil { State.save() }
     }
 }
 
@@ -116,6 +119,7 @@ var sessions: [ObjectIdentifier: Session] = [:]
 
 func serve(port: UInt16, secret: [UInt8]) -> Never {
     State.load()
+    State.save()
     let params = NWParameters.tcp
     params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
     params.allowLocalEndpointReuse = true

@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.3
+
+- Telegram recovers stalled connections.
+- Compact DNS selector with provider rollback.
+- More precise YouTube and Discord checks.
+
 ## 1.0.2
 
 - **Telegram** automatically tries a fallback route when TLS fails. Diagnostics show where the connection stopped.

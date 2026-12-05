@@ -1,6 +1,16 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Проверить загрузку видео YouTube": "Check YouTube video download",
+"Вставьте адрес запроса videoplayback из вкладки «Сеть» браузера. Адрес используется только для этой проверки.": "Paste the videoplayback request URL from the browser’s Network tab. It is used only for this check.",
+"Проверить видео": "Check video",
+"Нужна ссылка googlevideo.com на видеопоток": "Enter a googlevideo.com video stream URL",
+"Видеосервер отклонил запрос": "Video server rejected the request",
+"Первые 64 КБ видео получены": "First 64 KB of video received",
+"Загрузка видео прервалась": "Video download interrupted",
+"Провайдер DNS": "DNS provider",
+"Провайдер видит домены запросов.": "The provider sees the domains you request.",
+"Вернуть предыдущий DNS": "Restore previous DNS",
 " · игры": " · games",
 "%@ МБ/с": "%@ MB/s",
 "%@ всё ещё не открывается": "%@ still doesn't open",
@@ -288,8 +298,8 @@ EN = {
 "прокси работает": "proxy works",
 "работает": "works",
 "сайт": "site",
-"сайт и голос работают": "site and voice work",
-"сайт работает, голос нет": "site works, voice doesn't",
+"Сайт и голос доступны": "Site and voice available",
+"Сайт доступен, голос недоступен": "Site available, voice unavailable",
 # the widget
 "Выключить": "Turn off",
 "Состояние и быстрый выключатель": "Status and a quick switch",
@@ -313,7 +323,6 @@ EN = {
 "DNS для нейросетей": "DNS for neural networks",
 "DNS: системный": "DNS: the system one",
 "DNS включён": "DNS is on",
-"Нейросети и сервисы, закрытые для России, откроются через сервер выбранного DNS, остальные сайты — как обычно. Это сторонние бесплатные сервисы: им видно, какие сайты вы открываете.": "Neural networks and services closed to Russia open through the server of the chosen DNS, other sites as usual. These are free third-party services: they can see which sites you open.",
 "Подтвердите профиль в Системных настройках: двойной щелчок по нему → «Установить».": "Confirm the profile in System Settings: double-click it → Install.",
 "Открыть Настройки": "Open Settings",
 "Профиль DNS установлен": "DNS profile installed",

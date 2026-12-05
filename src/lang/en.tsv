@@ -59,8 +59,8 @@ DNS не ответил на www.youtube.com	DNS didn't answer for www.youtube.c
 DNS подменяет YouTube (%s) — указать 1.1.1.1 / 8.8.8.8 в настройках сети	DNS fakes YouTube (%s) — set 1.1.1.1 / 8.8.8.8 in the network settings
 DNS отвечает нормально (%s)	DNS answers fine (%s)
 %sДоступность (как в браузере)%s	%sReachability (as in a browser)%s
-голос Discord (UDP, STUN)	Discord voice (UDP, STUN)
-голос Discord (UDP, STUN) — подобрать стратегию	Discord voice (UDP, STUN) — find a strategy
+UDP (STUN)	UDP (STUN)
+UDP (STUN) — подобрать стратегию	UDP (STUN) — find a strategy
 доступно обновление: %s	an update is available: %s
 последняя версия	up to date
 %sБраузеры%s %s(если YouTube всё равно тормозит — и перезапустить браузер)%s	%sBrowsers%s %s(if YouTube is still slow — and restart the browser)%s
@@ -280,3 +280,5 @@ watchdog: загрузки на зарубежные сайты зависают
 сбой TLS	TLS failure
 не открылся WebSocket	WebSocket upgrade failed
 транспорт доступен	Transport available
+Последний ответ активной сессии Telegram · %s	Last reply on an active Telegram session · %s
+Не удалось восстановить zapret	Could not restore zapret

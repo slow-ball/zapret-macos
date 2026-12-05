@@ -89,6 +89,7 @@ enum State {
         saved = Date()
         func t(_ d: Date?) -> String? { d.map { String(Int($0.timeIntervalSince1970)) } }
         var lines: [String] = []
+        if let last = sessions.values.compactMap(\.lastReply).max(), let v = t(last) { lines.append("active-reply \(v)") }
         if let v = t(ok) { lines.append("ok \(v)") }
         if let v = t(fail) { lines.append("fail \(v)") }
         if let v = t(directDown) { lines.append("direct-down \(v)") }

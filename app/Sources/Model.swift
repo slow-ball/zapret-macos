@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Network
 import Observation
 import ServiceManagement
 import WidgetKit
@@ -31,6 +32,7 @@ final class AppModel {
     var integrity = Integrity.Result.checking
     /// the DNS for services closed to Russia whose profile is installed, or empty for system DNS
     var dns = ""
+    var previousDNS: String? = UserDefaults.standard.string(forKey: "previousDNS")
     /// chosen, macOS waits for the user to confirm the profile in System Settings
     var dnsPending: String?
     var dnsProbe = Health.State.unknown
@@ -45,6 +47,11 @@ final class AppModel {
         guard let r = remoteVersion, !status.version.isEmpty else { return false }
         return r.compare(status.version, options: .numeric) == .orderedDescending
     }
+
+    private var previousPath: NWPath?
+    private let networkMonitor = NWPathMonitor()
+    private var recoveryTask: Task<Void, Never>?
+    private var recoveryGeneration = 0
 
     private var lastHealth = Date.distantPast
     private var poller: Task<Void, Never>?
@@ -77,23 +84,36 @@ final class AppModel {
         }
         if Snapshot.folder == nil {
             startMonitor()
+            networkMonitor.pathUpdateHandler = { [weak self] path in
+                Task { @MainActor in
+                    guard let self else { return }
+                    let previous = self.previousPath
+                    self.previousPath = path
+                    if let previous, previous != path, path.status == .satisfied { self.scheduleRecovery() }
+                }
+            }
+            networkMonitor.start(queue: DispatchQueue(label: "zapret.network"))
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-                Task { @MainActor in await AppModel.shared.afterWake() }
+                Task { @MainActor in AppModel.shared.scheduleRecovery() }
             }
         }
     }
 
-    /// after sleep connections may hang although the network looks the same: if YouTube doesn't open,
-    /// the engine finds the network again (repair --net)
-    func afterWake() async {
-        // the network comes back a few seconds after waking
-        try? await Task.sleep(for: .seconds(6))
-        await refreshStatus()
-        guard installed, status.running, !status.vpn, check?.finished != false else { return }
-        if await Health.youtube().isOK { return }
-        _ = await Shell.run(["repair", "--net", "--json"], root: true)
-        await refreshStatus()
-        await checkHealth(force: true)
+    func scheduleRecovery() {
+        recoveryGeneration += 1
+        let generation = recoveryGeneration
+        recoveryTask?.cancel()
+        recoveryTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, networkMonitor.currentPath.status == .satisfied else { return }
+            await refreshStatus()
+            guard installed, status.running, !status.vpn, check?.finished != false, generation == recoveryGeneration else { return }
+            await checkHealth(force: true)
+            guard generation == recoveryGeneration, youtube == .fail, discord == .fail else { return }
+            _ = await Shell.run(["repair", "--net", "--json"], root: true)
+            await refreshStatus()
+            await checkHealth(force: true)
+        }
     }
 
     /// in the background, while the app runs: notices what happened without the user and tells about it

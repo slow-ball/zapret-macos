@@ -29,6 +29,8 @@ struct JournalPage: View {
     }
 
     @State private var source: Source = Source(rawValue: UserDefaults.standard.string(forKey: "journal") ?? "") ?? .zapret
+    @Environment(AppModel.self) private var model
+    @State private var clearing = false
     @State private var search = ""
     @State private var lines: [String] = []
 
@@ -42,6 +44,22 @@ struct JournalPage: View {
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
                 TextField("Поиск", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
                 Spacer()
+                Button {
+                    let selected = source
+                    clearing = true
+                    Task {
+                        let result = await Shell.admin("/bin/sh", ["-c", #": > "$1""#, "zapret", selected.path])
+                        if result.ok {
+                            if source == selected { lines = Self.tail(selected.path) }
+                        } else if !result.err.contains("-128") {
+                            model.show(result.err)
+                        }
+                        clearing = false
+                    }
+                } label: {
+                    Label("Очистить", systemImage: "trash")
+                }
+                .buttonStyle(.borderless).disabled(lines.isEmpty || clearing)
                 Button {
                     copy()
                 } label: {

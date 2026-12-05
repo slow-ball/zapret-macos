@@ -28,11 +28,13 @@ extension AppModel {
     /// another DNS: zapret prepares its profile and opens System Settings, where the user installs it;
     /// meanwhile the app waits for it (up to three minutes)
     func setDNS(_ id: String) async {
-        guard id != dns else { return }
+        guard id != dns, dnsPending == nil else { return }
+        let original = dns
         if id.isEmpty {
             dnsPending = nil
-            await privileged(["dns", "off"], success: L("DNS: системный"))
+            guard await privileged(["dns", "off"], success: L("DNS: системный")) else { return }
             await refreshDNS()
+            if dns.isEmpty { rememberDNS(original) }
             return
         }
         dnsPending = id
@@ -40,6 +42,7 @@ extension AppModel {
         for _ in 0..<60 where dnsPending == id {
             await refreshDNS()
             if dns == id {
+                rememberDNS(original)
                 dnsPending = nil
                 show(L("DNS включён"))
                 await testDNS()
@@ -68,6 +71,17 @@ extension AppModel {
         case .ok: L("Резолвер отвечает")
         case .fail: L("Резолвер не ответил")
         }
+    }
+
+    private func rememberDNS(_ id: String) {
+        previousDNS = id
+        UserDefaults.standard.set(id, forKey: "previousDNS")
+    }
+
+    var canRestoreDNS: Bool { previousDNS != nil && previousDNS != dns && dnsPending == nil }
+
+    func restoreDNS() async {
+        if let previousDNS { await setDNS(previousDNS) }
     }
 
     func openProfiles() {

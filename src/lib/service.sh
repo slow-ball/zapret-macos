@@ -440,41 +440,41 @@ cmd_repair()
 	need_root repair "$@"
 	installed || die "zapret не установлен. Запустить zapret.command"
 	local json=0 quiet=0 fixed=() a i f=/etc/sudoers.d/zapret-macos
-	local net=0
+	local net=0 failed=0
 	for a in "$@"; do case "$a" in --json) json=1 ;; --quiet) quiet=1 ;; --net) net=1 ;; esac; done
 	if ! visudo -c -q -f "$f" >/dev/null 2>&1; then
 		install_sudoers
-		fixed+=("$(msg "правило sudo для приложения")")
+		visudo -c -q -f "$f" && fixed+=("$(msg "правило sudo для приложения")") || failed=1
 	fi
 	if ! launchctl print system/$WD_LABEL >/dev/null 2>&1; then
 		rm -f "$WD_PLIST"
 		background_job
-		fixed+=("$(msg "фоновая проверка")")
+		launchctl print system/$WD_LABEL >/dev/null 2>&1 && fixed+=("$(msg "фоновая проверка")") || failed=1
 	fi
 	# not when the user stopped it
 	if [ -n "$(current)" ] && [ ! -f "$RT/stopped" ] && autostart_on && ! running && ! waiting; then
-		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "zapret запущен")")
+		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "zapret запущен")") || failed=1
 	elif running && ! pfctl -a $NQ_ANCHOR -s rules 2>/dev/null | grep -q route-to; then
-		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "правила файрвола")")
+		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "правила файрвола")") || failed=1
 	elif [ $net = 1 ] && running; then
 		# after sleep: the network may look the same and still be another one
 		rm -f "$NQ_READY"
-		launchctl kill SIGUSR1 system/$NQ_LABEL >/dev/null 2>&1 && nfqws_wait_ready && fixed+=("$(msg "движок для текущей сети")")
+		launchctl kill SIGUSR1 system/$NQ_LABEL >/dev/null 2>&1 && nfqws_wait_ready && fixed+=("$(msg "движок для текущей сети")") || failed=1
 	fi
 	if telegram_on && ! telegram_running; then
-		cmd_telegram on >/dev/null 2>&1 && fixed+=("$(msg "прокси для Telegram")")
+		cmd_telegram on >/dev/null 2>&1 && fixed+=("$(msg "прокси для Telegram")") || failed=1
 	fi
-	os_build > "$RT/os-build"
+	if [ "$failed" = 0 ]; then os_build > "$RT/os-build" || failed=1; fi
 	[ ${#fixed[@]} -gt 0 ] && log "repair: ${fixed[*]}"
 	if [ $json = 1 ]; then
 		local out=""
 		for i in "${fixed[@]}"; do out="$out${out:+,}$(jstr "$i")"; done
 		echo "{\"fixed\":[$out]}"
 	elif [ $quiet = 0 ]; then
-		if [ ${#fixed[@]} = 0 ]; then ok "всё на месте"; else for i in "${fixed[@]}"; do ok "восстановлено: %s" "$i"; done; fi
+		if [ "$failed" != 0 ]; then bad "Не удалось восстановить zapret"; elif [ ${#fixed[@]} = 0 ]; then ok "всё на месте"; else for i in "${fixed[@]}"; do ok "восстановлено: %s" "$i"; done; fi
 	fi
-	[ $quiet = 1 ] && [ ${#fixed[@]} -gt 0 ] && notify "$(msg "macOS обновилась — zapret восстановлен")"
-	return 0
+	[ "$failed" = 0 ] && [ $quiet = 1 ] && [ ${#fixed[@]} -gt 0 ] && notify "$(msg "macOS обновилась — zapret восстановлен")"
+	return "$failed"
 }
 
 # back to how zapret starts out, without reinstalling: the strategy, the scope and the game filter by

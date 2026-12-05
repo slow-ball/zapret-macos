@@ -21,6 +21,8 @@ import hashlib
 import pathlib
 import re
 import shlex
+import shutil
+import tempfile
 import sys
 
 
@@ -28,7 +30,9 @@ def convert(bat_text):
     text = bat_text.replace("\r", "")
     # continuation lines end with ^
     text = re.sub(r"\^\n", " ", text)
-    line = next(l for l in text.split("\n") if "winws.exe" in l)
+    line = next((l for l in text.splitlines() if 'winws.exe"' in l), None)
+    if line is None:
+        raise ValueError("ожидается профиль winws.exe (zapret 1.x)")
     # batch escapes: ^x is x, %% is %
     line = re.sub(r"\^(.)", r"\1", line).replace("%%", "%")
     args = shlex.split(line.split('winws.exe"', 1)[1])
@@ -109,6 +113,45 @@ def main():
     win = pathlib.Path(args[0])
     dst = pathlib.Path(args[1] if len(args) > 1 else "src/nfqws")
     version = (win / ".service" / "version.txt").read_text().strip()
+    if not any(win.glob("general*.bat")):
+        sys.exit(f"Windows {version}: нет профилей general*.bat")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
+        stage = pathlib.Path(tmp) / "nfqws"
+        staged_lists = pathlib.Path(tmp) / "lists" if lists else None
+        if lists:
+            staged_lists.mkdir()
+            for name in ("list-general.txt", "list-exclude.txt", "list-google.txt", "ipset-exclude.txt"):
+                shutil.copy2(lists / name, staged_lists / name)
+        if (dst / "strategies").is_dir():
+            shutil.copytree(dst / "strategies", stage / "strategies", ignore=shutil.ignore_patterns("*.conf.in"))
+        try:
+            generate(win, stage, staged_lists, version)
+        except (ValueError, OSError) as exc:
+            sys.exit(f"Windows {version}: {exc}. Текущий набор сохранён.")
+        dst.mkdir(exist_ok=True)
+        replacements = [(item, dst / item.name) for item in stage.iterdir()]
+        if lists:
+            replacements.extend((item, lists / item.name) for item in staged_lists.iterdir())
+        with tempfile.TemporaryDirectory(dir=dst.parent) as backup:
+            moved = []
+            try:
+                for index, (source, target) in enumerate(replacements):
+                    saved = pathlib.Path(backup) / str(index) if target.exists() else None
+                    if saved:
+                        target.rename(saved)
+                    moved.append((source, target, saved))
+                    source.rename(target)
+            except OSError:
+                for source, target, saved in reversed(moved):
+                    if target.exists():
+                        target.rename(source)
+                    if saved:
+                        saved.rename(target)
+                raise
+
+
+def generate(win, dst, lists, version):
     (dst / "strategies").mkdir(parents=True, exist_ok=True)
     for old in (dst / "strategies").glob("*.conf.in"):
         old.unlink()

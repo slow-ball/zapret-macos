@@ -27,9 +27,32 @@ enum Health {
         return .ok(speed > 1_000_000 ? L("\(megabytes(speed / 1_000_000)) МБ/с") : L("\(Int(speed / 1000)) КБ/с"))
     }
 
+    static func videoSample(_ text: String) async -> String {
+        guard let url = URL(string: text), url.scheme == "https", url.user == nil, url.password == nil,
+            url.host?.lowercased().hasSuffix(".googlevideo.com") == true, url.path == "/videoplayback"
+        else { return L("Нужна ссылка googlevideo.com на видеопоток") }
+        var request = URLRequest(url: url)
+        request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            guard let http = response as? HTTPURLResponse, [200, 206].contains(http.statusCode),
+                http.mimeType?.hasPrefix("video/") == true
+            else { return L("Видеосервер отклонил запрос") }
+            var count = 0
+            for try await _ in bytes {
+                count += 1
+                if count == 65536 { return L("Первые 64 КБ видео получены") }
+            }
+        } catch { return L("Загрузка видео прервалась") }
+        return L("Загрузка видео прервалась")
+    }
+
     static func discord() async -> State {
-        guard let (_, response) = try? await session.data(from: URL(string: "https://discord.com/api/v9/gateway")!),
-            let code = (response as? HTTPURLResponse)?.statusCode, code < 500
+        struct Gateway: Decodable { let url: URL }
+        guard let (data, response) = try? await session.data(from: URL(string: "https://discord.com/api/v10/gateway")!),
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let endpoint = try? JSONDecoder().decode(Gateway.self, from: data),
+            endpoint.url.scheme == "wss", endpoint.url.host != nil
         else { return .fail }
         return .ok(nil)
     }
@@ -55,7 +78,13 @@ enum Health {
                 case .ready:
                     for _ in 0..<2 { conn.send(content: request, completion: .contentProcessed { _ in }) }
                     conn.receiveMessage { data, _, _, _ in
-                        if let data, data.count >= 20, Array(data[8..<20]) == id { finish(.ok(nil)) } else { finish(.fail) }
+                        if let data, data.count >= 20, Array(data.prefix(2)) == [1, 1], Array(data[4..<8]) == [0x21, 0x12, 0xa4, 0x42],
+                            Array(data[8..<20]) == id
+                        {
+                            finish(.ok(nil))
+                        } else {
+                            finish(.fail)
+                        }
                     }
                 case .failed, .cancelled:
                     finish(.fail)

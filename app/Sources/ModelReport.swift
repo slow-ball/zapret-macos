@@ -24,9 +24,10 @@ extension AppModel {
             "стратегия: \(status.strategy), сайты: \(status.scope), игры: \(status.game)",
             "автопочинка: \(status.autofix), автообновление: \(status.autoupdate), VPN: \(status.vpn), IPv6: \(status.ipv6)",
             "Telegram: \(status.telegramState.title)",
+            "App: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") · engine: \(status.engine) · pack: \(status.pack)",
             "DNS для нейросетей: \(dns.isEmpty ? "выкл" : dns)",
             "",
-            "YouTube: \(state(youtube)); Discord: \(state(discord)); голос Discord: \(state(voice))",
+            "YouTube Web: \(state(youtube)); Discord Gateway: \(state(discord)); UDP (STUN): \(state(voice))",
         ]
         if let run = check {
             lines.append("")
@@ -79,7 +80,10 @@ extension AppModel {
     /// the report promises not to show the user's own sites
     nonisolated static func journal() -> [String] {
         var out: [String] = []
-        for (title, path, n) in [("журнал:", "/var/log/zapret-macos.log", 25), ("движок:", "/var/log/zapret-macos-nfqws.log", 10)] {
+        for (title, path, n) in [
+            ("журнал:", "/var/log/zapret-macos.log", 25), ("движок:", "/var/log/zapret-macos-nfqws.log", 10),
+            ("Telegram:", "/var/log/zapret-macos-telegram.log", 10),
+        ] {
             let lines = withoutSites(JournalPage.tail(path)).suffix(n)
             if !lines.isEmpty { out += ["", title] + lines.map { "  " + $0 } }
         }
@@ -88,7 +92,7 @@ extension AppModel {
 
     /// "2026-10-28 12:00:00 site example.com: …" and the like go; the time is the first 20 characters
     nonisolated static func withoutSites(_ lines: [String]) -> [String] {
-        let personal = ["site ", "learn:", "deep "]
+        let personal = ["site ", "learn:", "deep ", "адаптивная:", "adaptive:"]
         return lines.filter { line in
             let message = line.count > 20 ? String(line.dropFirst(20)) : line
             return !personal.contains { message.hasPrefix($0) }

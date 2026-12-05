@@ -203,10 +203,7 @@ struct MenuPanel: View {
                     .help("Подтвердите профиль в Системных настройках: двойной щелчок по нему → «Установить».")
             } else {
                 Menu {
-                    dnsItem("", L("Выкл"))
-                    ForEach(DNSProvider.allCases, id: \.self) { provider in
-                        dnsItem(provider.rawValue, provider.name)
-                    }
+                    DNSChoices()
                 } label: {
                     PillMenuLabel(text: dnsShort(model.dns))
                 }
@@ -217,14 +214,6 @@ struct MenuPanel: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous))
-    }
-
-    private func dnsItem(_ id: String, _ title: String) -> some View {
-        Button {
-            Task { await model.setDNS(id) }
-        } label: {
-            if id == model.dns { Label(title, systemImage: "checkmark") } else { Text(title) }
-        }
     }
 
     private func dnsName(_ id: String) -> String {

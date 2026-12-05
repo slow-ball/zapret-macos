@@ -55,14 +55,19 @@ extension AppModel {
     func repairAfterSystemUpdate() async {
         let build = ProcessInfo.processInfo.operatingSystemVersionString
         let seen = UserDefaults.standard.string(forKey: "osBuild")
-        UserDefaults.standard.set(build, forKey: "osBuild")
-        guard installed, let seen, seen != build else { return }
+        guard installed else { return }
+        guard let seen else {
+            UserDefaults.standard.set(build, forKey: "osBuild")
+            return
+        }
+        guard seen != build else { return }
         var r = await Shell.run(["repair", "--json"], root: true)
         if r.needsPassword, !status.project.isEmpty {
             r = await Shell.admin(status.project + "/src/zapret.sh", ["repair", "--json"])
         }
         struct Repair: Decodable { let fixed: [String] }
-        let fixed = (try? JSONDecoder().decode(Repair.self, from: Data(r.out.utf8)))?.fixed ?? []
+        guard r.ok, let fixed = (try? JSONDecoder().decode(Repair.self, from: Data(r.out.utf8)))?.fixed else { return }
+        UserDefaults.standard.set(build, forKey: "osBuild")
         if !fixed.isEmpty {
             let list = fixed.joined(separator: ", ")
             Notifier.send(L("macOS обновилась"), L("zapret всё проверил и восстановил: \(list)."))

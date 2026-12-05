@@ -41,10 +41,15 @@ final class WSUpstream: Upstream {
     /// what came but isn't a whole frame yet; the upgrade leaves here whatever followed its headers
     var buffer: [UInt8] = []
 
+    private var heartbeat: DispatchSourceTimer?
+    private var pendingPing: [UInt8]?
+
     init(conn: NWConnection) { self.conn = conn }
 
-    func send(_ data: [UInt8]) {
-        var frame: [UInt8] = [0x82]
+    func send(_ data: [UInt8]) { sendFrame(0x82, data) }
+
+    private func sendFrame(_ opcode: UInt8, _ data: [UInt8]) {
+        var frame: [UInt8] = [opcode]
         if data.count < 126 {
             frame.append(UInt8(data.count) | 0x80)
         } else if data.count < 65536 {
@@ -61,6 +66,30 @@ final class WSUpstream: Upstream {
     }
 
     func receive(_ handler: @escaping ([UInt8]?) -> Void) {
+        startHeartbeat(every: 30)
+        readFrames(handler)
+    }
+
+    func startHeartbeat(every interval: Double) {
+        guard heartbeat == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + interval, repeating: interval)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            if pendingPing != nil {
+                log("WebSocket heartbeat timed out; reconnecting session")
+                close()
+                return
+            }
+            let ping = randomBytes(8)
+            pendingPing = ping
+            sendFrame(0x89, ping)
+        }
+        heartbeat = timer
+        timer.resume()
+    }
+
+    private func readFrames(_ handler: @escaping ([UInt8]?) -> Void) {
         func drainFrames() -> Bool {
             while let frame = nextFrame() {
                 guard let payload = frame else { handler(nil); return false }
@@ -74,7 +103,7 @@ final class WSUpstream: Upstream {
             if done || error != nil {
                 if drainFrames() { handler(nil) }
             } else {
-                self.receive(handler)
+                self.readFrames(handler)
             }
         }
     }
@@ -109,18 +138,23 @@ final class WSUpstream: Upstream {
         buffer.removeFirst(at + len)
         switch op {
         case 0x8: return .some(nil)  // close
-        case 0x9:  // ping: pong with the same payload
-            var pong: [UInt8] = [0x8a, UInt8(payload.count) | 0x80]
-            let m = randomBytes(4)
-            pong += m + payload.enumerated().map { $0.element ^ m[$0.offset & 3] }
-            conn.send(content: Data(pong), completion: .idempotent)
+        case 0x9:
+            sendFrame(0x8a, payload)
             return .some([])
-        case 0xa: return .some([])
+        case 0xa:
+            if pendingPing == payload { pendingPing = nil }
+            return .some([])
         default: return .some(payload)
         }
     }
 
-    func close() { conn.cancel() }
+    func close() {
+        heartbeat?.cancel()
+        heartbeat = nil
+        conn.cancel()
+    }
+
+    deinit { heartbeat?.cancel() }
 }
 
 enum RouteStage: String {
@@ -137,7 +171,12 @@ func connect(_ host: String, _ port: UInt16, sni: String?, wait: Double = 8, fai
         // providers silently drop such handshakes to Cloudflare. Telegram's own encryption is inside anyway
         sec_protocol_options_set_max_tls_protocol_version(tls!.securityProtocolOptions, .TLSv12)
     }
-    let params = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+    let tcp = NWProtocolTCP.Options()
+    tcp.enableKeepalive = true
+    tcp.keepaliveIdle = 30
+    tcp.keepaliveInterval = 10
+    tcp.keepaliveCount = 3
+    let params = NWParameters(tls: tls, tcp: tcp)
     let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: params)
     var finished = false
     func finish(_ stage: RouteStage? = nil) {

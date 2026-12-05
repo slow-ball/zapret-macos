@@ -3,12 +3,30 @@ import SwiftUI
 struct DiagnosticsPage: View {
     @Environment(AppModel.self) private var model
     @State private var reportSheet = false
+    @State private var mediaURL = ""
+    @State private var mediaResult: String?
+    @State private var probingVideo = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             PageHeader(title: "Проверка", subtitle: "zapret проверит себя, сеть и браузеры. Если что-то не так — рядом будет кнопка, чтобы исправить.")
             summary
             IntegrityCard()
+            DisclosureGroup("Проверить загрузку видео YouTube") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Вставьте адрес запроса videoplayback из вкладки «Сеть» браузера. Адрес используется только для этой проверки.").font(.caption)
+                    TextField("https://…googlevideo.com/videoplayback", text: $mediaURL)
+                    Button("Проверить видео") {
+                        let url = mediaURL
+                        probingVideo = true
+                        Task {
+                            mediaResult = await Health.videoSample(url)
+                            probingVideo = false
+                        }
+                    }.disabled(probingVideo || mediaURL.isEmpty)
+                    if let mediaResult { Text(mediaResult).font(.caption) }
+                }.padding(.top, 8)
+            }
             if let e = model.diagError {
                 Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
             }
@@ -127,7 +145,7 @@ struct ReportSheet: View {
                     NSPasteboard.general.setString(report, forType: .string)
                     model.show(L("Отчёт скопирован"))
                 }
-                .buttonStyle(PillButtonStyle(tint: .gray))
+                .buttonStyle(PillButtonStyle(tint: .gray)).disabled(loading)
                 Spacer()
                 Button("Отмена") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Открыть на GitHub") {

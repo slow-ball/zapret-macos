@@ -104,7 +104,7 @@ echo "  ✓ всё готово к $v"
 say "1. Версия $v"
 if [ "$(cat src/VERSION)" != "$v" ]; then
 	echo "$v" > src/VERSION
-	git commit -qam "$v"
+	git commit -qam "Версия $v"
 fi
 push_and_wait
 
@@ -113,7 +113,7 @@ last=$(retry gh release list -R $R --limit 100 --json tagName -q '.[].tagName' |
 tag=$(sed -n 's/^APPTAG=\([^ ]*\).*/\1/p' src/zapret.sh)
 built=""
 # a build of this very commit may be there from a stopped run
-if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep -qx "Приложение $v"; then
+if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep -qx "Сборка $v"; then
 	built=1
 fi
 if [ -z "$built" ]; then
@@ -130,7 +130,7 @@ if [ -z "$built" ]; then
 	# the engine of engine/ and the app of this very commit
 	sed -i '' -e "s/^APPTAG=utunws-[0-9]* /APPTAG=utunws-$n /" -e "s/^APPSHA256=.*/APPSHA256=$sha/" \
 		-e "s/^NQ_TAG=utunws-[0-9]* /NQ_TAG=utunws-$n /" -e "s/^NQ_SHA256=.*/NQ_SHA256=$nsha/" src/zapret.sh
-	git commit -qam "Приложение $v"
+	git commit -qam "Сборка $v"
 	echo "  ✓ utunws-$n"
 	push_and_wait
 fi
