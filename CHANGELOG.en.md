@@ -2,6 +2,7 @@
 
 ## 1.0.3
 
+- Three Flowseal 2.0 profiles, an experimental YouTube TCP mode and a new QUIC fallback.
 - Telegram recovers stalled connections.
 - Compact DNS selector with provider rollback.
 - More precise YouTube and Discord checks.

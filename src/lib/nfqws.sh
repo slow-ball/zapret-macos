@@ -48,7 +48,10 @@ strategy_template()
 	if is_windows "$1"; then
 		f=$(nfqws_file "$1")
 		[ -n "$f" ] || return 1
-		f=$(nq_dir)/strategies/$f${2:+.$2}.conf.in
+		case "$f" in
+			v2-*) f="$RT/nfqws/strategies/$f${2:+.$2}.conf.in" ;;
+			*) f=$(nq_dir)/strategies/$f${2:+.$2}.conf.in ;;
+		esac
 	else
 		f=$RT/nfqws/macos/${2:-main}.conf.in
 	fi
@@ -246,9 +249,11 @@ site_opts()
 # get a profile each, first: nfqws takes the first profile that fits
 nfqws_conf()
 {
-	local t ipset=$RT/lists/ipset-none.txt auto="" opts=""
+	local t base ipset=$RT/lists/ipset-none.txt auto="" opts=""
 	known_name "$1" || return 1
 	t=$(strategy_template "$1") || return 1
+	base=$(nq_dir)
+	case "$t" in "$RT/nfqws/strategies/v2-"*) base="$RT/nfqws" ;; esac
 	is_windows "$1" || { opts=$(strategy_opts "$1"); [ -n "$opts" ] || return 1; }
 	case "$(scope)" in
 		all) ipset=$RT/lists/ipset-any.txt ;;
@@ -273,6 +278,12 @@ nfqws_conf()
 				echo --new
 			done < <(cut -f2 "$SITES" | sort -u)
 		fi
+		# Local video experiment. Scope window changes to the first packets of video connections.
+		if [ "$(nfqws_file "$1")" = v2-general-video ]; then
+			printf '%s\n' --filter-udp=443 --hostlist-domains=googlevideo.com --drop --new \
+				--filter-tcp=443 --hostlist-domains=googlevideo.com --wssize=1:1 --wssize-cutoff=n4 \
+				--dpi-desync=multidisorder --dpi-desync-split-pos=1,midsld-1 --ip-id=zero --new
+		fi
 		if [ "$opts" = @LADDER@ ]; then
 			# video of YouTube over TCP: QUIC to its servers goes nowhere, first of all
 			if ! video_quic; then printf '%s\n' --filter-udp=443 --hostlist-domains=googlevideo.com --drop --new; fi
@@ -289,7 +300,7 @@ nfqws_conf()
 				cat "$f"
 			fi
 		done
-	} | sed -e "s|@BASE@|$(nq_dir)|g" -e "s|@LISTS@|$RT/lists|g" -e "s|@IPSET@|$ipset|g" \
+	} | sed -e "s|@BASE@|$base|g" -e "s|@LISTS@|$RT/lists|g" -e "s|@IPSET@|$ipset|g" \
 		-e "s|@GAME_TCP@|1024-65535|g" -e "s|@GAME_UDP@|1024-65535|g" -e "s|@GAMEIPSET@|$(nq_dir)/ipset-game.txt|g" > "$2"
 }
 

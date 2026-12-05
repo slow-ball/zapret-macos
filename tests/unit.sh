@@ -40,7 +40,7 @@ check "файл стратегии Windows" eq "$(nfqws_file "nfqws general (SIM
 check "неизвестная стратегия Windows" eq "$(nfqws_file "nfqws нет такой")" ""
 check "стратегии Windows-версии первыми" eq "$(strategy_names | head -1)" "nfqws general"
 check "свои после них, адаптивная первой" eq "$(own_names | head -2 | tr '\n' '|')" "Адаптивная|macos|"
-check "38 стратегий" eq "$(strategy_names | wc -l | tr -d ' ')" 38
+check "42 стратегии" eq "$(strategy_names | wc -l | tr -d ' ')" 42
 check "параметры своей по имени" has "$(strategy_opts "macos (ALT5)")" "--dpi-desync=multisplit"
 check "чужое имя — без параметров" eq "$(strategy_opts "macos; rm -rf /")" ""
 check "известное имя" known_name "macos (ALT14)"
@@ -100,7 +100,7 @@ check "своя: путь к фейкам" has "$(nfqws_conf "macos (ALT8)" "$c"
 nfqws_conf "Адаптивная" "$c"
 check "адаптивная: 23 ступени" eq "$(grep -c -- '^--ladder=22$' "$c")/$(grep -c -- '^--ladder=23$' "$c")" "4/0"
 check "адаптивная: ступени во всех профилях TCP" eq "$(grep -cE -- '^--ladder=[0-9]+$' "$c")" 92
-check "адаптивная: QUIC — 6 ступеней в двух профилях" eq "$(grep -c -- '^--ladder=quic:' "$c")/$(grep -c -- '^--ladder=quic:5$' "$c")" "12/2"
+check "адаптивная: QUIC — 7 ступеней в двух профилях" eq "$(grep -c -- '^--ladder=quic:' "$c")/$(grep -c -- '^--ladder=quic:6$' "$c")" "14/2"
 check "адаптивная: голос — 4 ступени" eq "$(grep -c -- '^--ladder=voice:' "$c")" 4
 check "адаптивная: пороги автосписка не меняются" eq "$(grep -c -- '^--hostlist-auto-fail-threshold' "$c")" 0
 check "адаптивная: файл ступеней один" eq "$(grep -c -- '--ladder-state=' "$c")" 1
@@ -397,7 +397,7 @@ o=$(strategy_names | check_order)
 check "порядок: сначала текущая" eq "$(sed -n 1p <<<"$o")" "macos (ALT3)"
 check "порядок: потом сработавшие" eq "$(sed -n 2p <<<"$o")" "nfqws general (ALT5)"
 check "порядок: потом остальные" eq "$(sed -n 3p <<<"$o")" "nfqws general"
-check "порядок: каждая один раз, исчезнувших нет" eq "$(wc -l <<<"$o" | tr -d ' ')" 38
+check "порядок: каждая один раз, исчезнувших нет" eq "$(wc -l <<<"$o" | tr -d ' ')" 42
 o=$(windows_names | check_order)
 check "порядок --quick: только Windows-версии" eq "$(sed -n 1p <<<"$o")" "nfqws general (ALT5)"
 rm -f "$CURRENT" "$WORKED"

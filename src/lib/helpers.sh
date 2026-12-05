@@ -38,7 +38,15 @@ notify()
 # the deep search found (lines of $DSTRATS). own and found ones are options for TCP put into a template
 # the list of the Windows version's strategies: of a fresh pack (pack.sh) or of the release
 nq_tsv()        { if pack_active; then echo "$RT/pack/nfqws/strategies.tsv"; else echo "$NQ_STRATS"; fi; }
-windows_names() { awk -F'\t' 'NF == 2 { print "nfqws " $2 }' "$(nq_tsv)"; }
+windows_catalog()
+{
+	local selected
+	selected=$(nq_tsv)
+	awk -F'\t' 'NF == 2 && $1 !~ /^v2-/' "$selected"
+	# Native 2.0 profiles belong to the installed engine, including with an older signed pack.
+	awk -F'\t' 'NF == 2 && $1 ~ /^v2-/' "$NQ_STRATS"
+}
+windows_names() { windows_catalog | awk -F'\t' '{ print "nfqws " $2 }'; }
 # lines of both files; no file or no lines is no error: these functions go into pipes
 own_lines()
 {
@@ -56,7 +64,7 @@ strategy_names()
 }
 
 is_windows()  { case "$1" in "nfqws "*) return 0 ;; *) return 1 ;; esac; }
-nfqws_file()  { awk -F'\t' -v n="${1#nfqws }" '$2 == n { print $1; exit }' "$(nq_tsv)"; }
+nfqws_file()  { windows_catalog | awk -F'\t' -v n="${1#nfqws }" '$2 == n { print $1 }'; }
 # reads the whole list: grep -q would stop early and break the pipe under pipefail
 known_name()  { strategy_names | grep -xF -- "$1" >/dev/null; }
 

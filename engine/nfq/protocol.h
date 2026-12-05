@@ -84,6 +84,7 @@ typedef struct quic_cid {
 	uint8_t      cid[QUIC_MAX_CID_LENGTH];
 } quic_cid_t;
 
+bool QUICUpgradeProbe(const uint8_t *initial, size_t len, uint8_t probe[1200]);
 bool IsQUICInitial(const uint8_t *data, size_t len);
 bool IsQUICCryptoHello(const uint8_t *data, size_t len, size_t *hello_offset, size_t *hello_len);
 bool QUICIsLongHeader(const uint8_t *data, size_t len);

@@ -46,6 +46,18 @@ class Convert(unittest.TestCase):
         self.assertNotIn("@GAME_", " ".join(self.parts["main"]))
 
 
+class Flowseal2(unittest.TestCase):
+    def test_inheritance_and_payload(self):
+        bat = ('"winws2.exe" --template=h --hostlist-exclude="%LISTS%list-exclude.txt" --new '
+               '--filter-tcp=443 --import=h --payload=tls_client_hello --lua-desync=multisplit:pos=1')
+        profile = iw.convert(bat)["main"]
+        self.assertIn('--hostlist-exclude="@LISTS@/list-exclude.txt"', profile)
+        self.assertIn('--filter-l7=tls', profile)
+        self.assertIn('--dpi-desync-split-pos=1', profile)
+        with self.assertRaises(ValueError):
+            iw.convert(bat + ' --lua-desync=unmapped')
+
+
 class Skip(unittest.TestCase):
     """Domains whose SHA256 is listed never get into the project, not even in file names"""
 

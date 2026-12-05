@@ -29,7 +29,9 @@ jobs:
         run: |
           latest=$(gh release view -R Flowseal/zapret-discord-youtube --json tagName -q .tagName)
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
-          if [ "$latest" = "$(cat src/nfqws/windows-version)" ]; then
+          stamp=src/nfqws/windows-version
+          case "$latest" in 2.*) stamp=src/nfqws/windows-v2-version ;; esac
+          if [ -f "$stamp" ] && [ "$latest" = "$(cat "$stamp")" ]; then
             echo "Стратегии уже из $latest"
           elif git ls-remote --exit-code origin "refs/heads/strategies-$latest" >/dev/null; then
             echo "Pull request для $latest уже есть"
@@ -41,7 +43,10 @@ jobs:
         run: |
           curl -fsSL -o w.tar.gz "https://github.com/Flowseal/zapret-discord-youtube/archive/refs/tags/${{ steps.v.outputs.latest }}.tar.gz"
           mkdir w && tar -xzf w.tar.gz -C w --strip-components=1
-          build/import-windows.py w src/nfqws --lists src
+          case "$(cat w/.service/version.txt | tr -d '\r\n')" in
+            2.*) build/import-windows.py w src/nfqws --append-compatible ;;
+            *) build/import-windows.py w src/nfqws --lists src ;;
+          esac
           rm -rf w w.tar.gz
           # the fakes the new strategies name, ours
           xcrun swift build/fakes.swift src/nfqws

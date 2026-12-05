@@ -34,6 +34,14 @@ static int check(const char *path)
 			QUICDefragCrypto(clean, clean_len, defrag, &defrag_len, &full) && full &&
 			IsQUICCryptoHello(defrag, defrag_len, &off, &hlen) &&
 			TLSHelloExtractHostFromHandshake(defrag + off, hlen, host, sizeof(host), false);
+		if (ok && QUICExtractVersion(data, len) == 1 && data[5] >= 8)
+		{
+			uint8_t probe[1200];
+			size_t ids = 2 + data[5] + data[6 + data[5]];
+			ok = QUICUpgradeProbe(data, len, probe) && probe[0] == 0xd0 &&
+				QUICExtractVersion(probe, sizeof(probe)) == 0x6b3343cf &&
+				!memcmp(data + 5, probe + 5, ids) && !QUICUpgradeProbe(data, 6, probe);
+		}
 	}
 	printf("%s %s (%zu байт)%s%s\n", ok ? "ok  " : "FAIL", name, len, *host ? ": " : "", host);
 	return ok;

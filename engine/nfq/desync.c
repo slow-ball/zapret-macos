@@ -3576,6 +3576,16 @@ static uint8_t dpi_desync_udp_packet_play(bool replay, size_t reasm_offset, uint
 						goto send_orig;
 					ip_id = IP4_IP_ID_NEXT(ip_id,dp->ip_id_mode);
 				}
+				if (l7proto == QUIC && dp->quic_upgrade)
+				{
+					uint8_t probe[1200];
+					pkt1_len = sizeof(pkt1);
+					if (QUICUpgradeProbe(dis->data_payload, dis->len_payload, probe) &&
+					    prepare_udp_segment((struct sockaddr *)&src, (struct sockaddr *)&dst,
+						DF, ttl_orig, IP4_TOS(dis->ip), ip_id, IP6_FLOW(dis->ip6),
+						FOOL_NONE, NULL, 0, 0, probe, sizeof(probe), pkt1, &pkt1_len))
+						rawsend((struct sockaddr *)&dst, desync_fwmark, ifout, pkt1, pkt1_len);
+				}
 				bFake = true;
 			}
 			break;

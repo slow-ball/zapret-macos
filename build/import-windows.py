@@ -3,6 +3,8 @@
 
 Запуск: build/import-windows.py <распакованный релиз Windows-версии> [папка src/nfqws] [--lists src]
 
+Для Flowseal 2.0 ключ --append-compatible добавляет поддерживаемые профили рядом с набором 1.x.
+
 Из каждого general*.bat берётся командная строка winws.exe, пути заменяются на
 @LISTS@/, @BASE@/bin/ и @IPSET@. Профили игрового фильтра (%GameFilter...%) уходят
 в отдельные <стратегия>.game-tcp.conf.in и .game-udp.conf.in с @GAME_TCP@, @GAME_UDP@
@@ -26,16 +28,102 @@ import tempfile
 import sys
 
 
+# Flowseal 2.0 base profiles. Translate only operations with a native equivalent.
+def translate_v2(text):
+    command = text.split('winws2.exe"', 1)[1]
+    command = re.sub(r"\^\s*\n", " ", command)
+    args = shlex.split(command)
+    templates, blocks, block = {}, [], []
+    for arg in args + ["--new"]:
+        if arg != "--new":
+            block.append(arg)
+            continue
+        options, template, payload = [], None, None
+        actions = 0
+        for opt in block:
+            key, _, val = opt.partition("=")
+            if key in ("--wf-tcp-out", "--wf-udp-out", "--name") or opt in ("%YoutubeWSOptions%", "%YoutubeWSProfile%"):
+                continue  # optional Windows video mode is separate from the base strategy
+            if key == "--lua-init" and val in {"@%LUA%blobs.lua", "@%LUA%zapret-lib.lua", "@%LUA%zapret-antidpi.lua"}:
+                continue
+            if key == "--template":
+                template = val
+            elif key == "--import" and val in templates:
+                options.extend(templates[val])
+            elif key in ("--hostlist", "--hostlist-exclude", "--ipset", "--ipset-exclude", "--filter-tcp", "--filter-udp",
+                         "--hostlist-domains", "--filter-l7"):
+                options.append(opt)
+            elif key == "--out-range" and re.fullmatch(r"-n[1-9][0-9]*", val):
+                options.append("--dpi-desync-cutoff=n" + str(int(val[2:]) + 1))
+            elif key == "--payload":
+                payload = val
+            elif key == "--lua-desync" and not actions:
+                options.extend(native_action(val, payload))
+                actions += 1
+            else:
+                raise ValueError(f"winws2: unsupported option {opt}")
+        if template:
+            if actions or template in templates:
+                raise ValueError("winws2: unsupported template")
+            templates[template] = options
+        elif actions:
+            blocks.append(list(dict.fromkeys(options)))
+        elif options:
+            raise ValueError("winws2: missing action")
+        block = []
+    if not blocks:
+        raise ValueError("winws2: empty strategy")
+    return [arg for block in blocks for arg in [*block, "--new"]][:-1]
+
+
+def native_action(value, payload):
+    action, *fields = value.split(":")
+    options = ["--dpi-desync=" + action]
+    blobs = {"tls_google": "tls_clienthello_www_google_com.bin", "tls_4pda": "tls_clienthello_4pda_to.bin",
+             "quic_google": "quic_initial_www_google_com.bin", "ACTIVE_GAME": "ACTIVE_GAME_UDP.bin",
+             "ACTIVE_DISCORD": "ACTIVE_DISCORD_UDP.bin"}
+    protocols = {"tls_client_hello": "tls", "tls_client_hello,http_req": "tls,http", "quic_initial": "quic",
+                 "discord_ip_discovery,stun": "discord,stun"}
+    if payload == "all":
+        options.append("--dpi-desync-any-protocol=1")
+    elif payload in protocols:
+        options.append("--filter-l7=" + protocols[payload])
+    else:
+        raise ValueError(f"winws2: unsupported payload {payload}")
+    if action not in ("fake", "multisplit", "multidisorder"):
+        raise ValueError(f"winws2: unsupported action {action}")
+    for field in fields:
+        key, _, val = field.partition("=")
+        if key == "payload" and val == payload:
+            continue
+        if key in ("seqovl", "repeats") and val.isdecimal():
+            options.append(("--dpi-desync-split-seqovl=" if key == "seqovl" else "--dpi-desync-repeats=") + val)
+        elif key == "pos" and re.fullmatch(r"[a-z0-9,+-]+", val):
+            options.append("--dpi-desync-split-pos=" + val)
+        elif key == "ip_id" and val == "zero":
+            options.append("--ip-id=zero")
+        elif key == "seqovl_pattern" and val in blobs:
+            options.append("--dpi-desync-split-seqovl-pattern=%BIN%" + blobs[val])
+        elif key == "blob" and val in blobs and payload in ("quic_initial", "discord_ip_discovery,stun", "all"):
+            kinds = {"quic_initial": ["quic"], "discord_ip_discovery,stun": ["discord", "stun"], "all": ["unknown-udp"]}
+            options.extend("--dpi-desync-fake-" + kind + "=%BIN%" + blobs[val] for kind in kinds[payload])
+        else:
+            raise ValueError(f"winws2: unsupported action parameter {field}")
+    return options
+
+
 def convert(bat_text):
     text = bat_text.replace("\r", "")
     # continuation lines end with ^
     text = re.sub(r"\^\n", " ", text)
     line = next((l for l in text.splitlines() if 'winws.exe"' in l), None)
-    if line is None:
-        raise ValueError("ожидается профиль winws.exe (zapret 1.x)")
-    # batch escapes: ^x is x, %% is %
-    line = re.sub(r"\^(.)", r"\1", line).replace("%%", "%")
-    args = shlex.split(line.split('winws.exe"', 1)[1])
+    if 'winws2.exe"' in bat_text:
+        args = translate_v2(bat_text.replace("\r", ""))
+    elif line is not None:
+        line = re.sub(r"\^(.)", r"\1", line).replace("%%", "%")
+        args = shlex.split(line.split('winws.exe"', 1)[1])
+    else:
+        raise ValueError("не найден winws или winws2")
     profiles, cur = [], []
     for a in args + ["--new"]:
         if a == "--new":
@@ -105,6 +193,11 @@ def merge_lists(win, src, version):
 
 def main():
     args = sys.argv[1:]
+    append = "--append-compatible" in args
+    if append:
+        args.remove("--append-compatible")
+        if "--lists" in args:
+            sys.exit("--append-compatible preserves the installed lists")
     lists = None
     if "--lists" in args:
         i = args.index("--lists")
@@ -125,8 +218,11 @@ def main():
                 shutil.copy2(lists / name, staged_lists / name)
         if (dst / "strategies").is_dir():
             shutil.copytree(dst / "strategies", stage / "strategies", ignore=shutil.ignore_patterns("*.conf.in"))
+        if append:
+            shutil.copytree(dst / "strategies", stage / "strategies", dirs_exist_ok=True)
+            shutil.copy2(dst / "strategies.tsv", stage / "strategies.tsv")
         try:
-            generate(win, stage, staged_lists, version)
+            generate(win, stage, staged_lists, version, append)
         except (ValueError, OSError) as exc:
             sys.exit(f"Windows {version}: {exc}. Текущий набор сохранён.")
         dst.mkdir(exist_ok=True)
@@ -151,12 +247,12 @@ def main():
                 raise
 
 
-def generate(win, dst, lists, version):
+def generate(win, dst, lists, version, append=False):
     (dst / "strategies").mkdir(parents=True, exist_ok=True)
-    for old in (dst / "strategies").glob("*.conf.in"):
+    for old in (dst / "strategies").glob("v2-*.conf.in" if append else "*.conf.in"):
         old.unlink()
     service = win / ".service" / "ipset-service.txt"
-    if service.exists():
+    if service.exists() and not append:
         (dst / "ipset-game.txt").write_text(service.read_text().replace("\r", ""))
 
     def order(path):
@@ -166,10 +262,23 @@ def generate(win, dst, lists, version):
                 path.stem.replace(")", ""))
 
     rows, bins = [], set()
+    if append:
+        rows = [r for r in (dst / "strategies.tsv").read_text().splitlines() if not r.startswith("v2-")]
+    original_count = len(rows)
     for bat in sorted(win.glob("general*.bat"), key=order):
         name = bat.stem
         file = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-        parts = convert(bat.read_text(encoding="utf-8", errors="replace"))
+        try:
+            parts = convert(bat.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            if not append:
+                raise
+            print(f"{name}: {exc}", file=sys.stderr)
+            continue
+        if append:
+            file = "v2-" + file
+            name = f"{name} · {version}"
+
         for kind, lines in parts.items():
             if not lines:
                 continue
@@ -181,11 +290,23 @@ def generate(win, dst, lists, version):
             (dst / "strategies" / (file + suffix + ".conf.in")).write_text(text)
             bins.update(used)
         rows.append("%s\t%s" % (file, name))
+        if append and bat.name == "general.bat":
+            video = file + "-video"
+            for kind in parts:
+                suffix = "" if kind == "main" else "." + kind
+                source = dst / "strategies" / (file + suffix + ".conf.in")
+                if source.exists():
+                    shutil.copy2(source, dst / "strategies" / (video + suffix + ".conf.in"))
+            rows.append(f"{video}\t{name} · YouTube TCP")
+
     (dst / "strategies.tsv").write_text("\n".join(rows) + "\n")
-    (dst / "windows-version").write_text(version + "\n")
+    if original_count == len(rows):
+        raise ValueError("нет совместимых стратегий")
+    stamp = "windows-v2-version" if append else "windows-version"
+    (dst / stamp).write_text(version + "\n")
     if lists:
         merge_lists(win, lists, version)
-    print("Windows %s: стратегий %d, файлов фейков %d" % (version, len(rows), len(bins)))
+    print("Windows %s: стратегий %d, файлов фейков %d" % (version, len(rows) - original_count, len(bins)))
 
 
 if __name__ == "__main__":

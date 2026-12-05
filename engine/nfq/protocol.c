@@ -974,6 +974,21 @@ bool QUICExtractHostFromInitial(const uint8_t *data, size_t data_len, char *host
 }
 */
 
+// A v2-shaped probe for a v1 Initial, with the same connection IDs (Flowseal quic_upgrade).
+bool QUICUpgradeProbe(const uint8_t *initial, size_t len, uint8_t probe[1200])
+{
+	static const uint8_t v2[] = {0xd0, 0x6b, 0x33, 0x43, 0xcf};
+	if (!IsQUICInitial(initial, len) || QUICExtractVersion(initial, len) != 1) return false;
+	size_t dcid = initial[5];
+	if (dcid < 8 || dcid > 20 || len < 7 + dcid) return false;
+	size_t scid = initial[6 + dcid];
+	if (scid > 20 || len < 7 + dcid + scid) return false;
+	memset(probe, 0, 1200);
+	memcpy(probe, v2, sizeof(v2));
+	memcpy(probe + 5, initial + 5, 2 + dcid + scid);
+	return true;
+}
+
 bool IsQUICInitial(const uint8_t *data, size_t len)
 {
 	// too small packets are not likely to be initials

@@ -2285,6 +2285,7 @@ enum opt_indices {
 	IDX_DPI_DESYNC_FAKE_TLS_MOD,
 	IDX_DPI_DESYNC_FAKE_UNKNOWN,
 	IDX_DPI_DESYNC_FAKE_SYNDATA,
+	IDX_QUIC_UPGRADE,
 	IDX_DPI_DESYNC_FAKE_QUIC,
 	IDX_DPI_DESYNC_FAKE_WIREGUARD,
 	IDX_DPI_DESYNC_FAKE_DHT,
@@ -2431,6 +2432,7 @@ static const struct option long_options[] = {
 	[IDX_DPI_DESYNC_FAKE_TLS_MOD] = {"dpi-desync-fake-tls-mod", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_FAKE_UNKNOWN] = {"dpi-desync-fake-unknown", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_FAKE_SYNDATA] = {"dpi-desync-fake-syndata", required_argument, 0, 0},
+	[IDX_QUIC_UPGRADE] = {"dpi-desync-quic-upgrade", no_argument, 0, 0},
 	[IDX_DPI_DESYNC_FAKE_QUIC] = {"dpi-desync-fake-quic", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_FAKE_WIREGUARD] = {"dpi-desync-fake-wireguard", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_FAKE_DHT] = {"dpi-desync-fake-dht", required_argument, 0, 0},
@@ -3257,6 +3259,9 @@ int main(int argc, char **argv)
 		case IDX_DPI_DESYNC_FAKE_SYNDATA:
 			dp->fake_syndata_size = sizeof(dp->fake_syndata);
 			load_file_or_exit(optarg, dp->fake_syndata, &dp->fake_syndata_size, NULL);
+			break;
+		case IDX_QUIC_UPGRADE:
+			dp->quic_upgrade = true;
 			break;
 		case IDX_DPI_DESYNC_FAKE_QUIC:
 			load_blob_to_collection(optarg, &dp->fake_quic, FAKE_MAX_UDP, 0);
