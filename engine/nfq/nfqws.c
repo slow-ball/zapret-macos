@@ -2086,6 +2086,7 @@ static void exithelp(void)
 		" --dpi-desync-fake-discord=[+ofs]@<filename>|0xHEX\t; discord protocol fake payload (Voice IP Discovery)\n"
 		" --dpi-desync-fake-stun=[+ofs]@<filename>|0xHEX\t\t; STUN protocol fake payload\n"
 		" --dpi-desync-fake-unknown-udp=[+ofs]@<filename>|0xHEX\t; unknown udp protocol fake payload\n"
+		" --dpi-desync-udplen-range=MIN-MAX ; apply udplen only inside this inclusive payload length range\n"
 		" --dpi-desync-udplen-increment=<int>\t\t\t; increase or decrease udp packet length by N bytes (default %u). negative values decrease length.\n"
 		" --dpi-desync-udplen-pattern=[+ofs]@<filename>|0xHEX\t; udp tail fill pattern\n"
 		" --dpi-desync-start=[n|d|s]N\t\t\t\t; apply dpi desync only to packet numbers (n, default), data packet numbers (d), relative sequence (s) greater or equal than N\n"
@@ -2292,6 +2293,7 @@ enum opt_indices {
 	IDX_DPI_DESYNC_FAKE_DISCORD,
 	IDX_DPI_DESYNC_FAKE_STUN,
 	IDX_DPI_DESYNC_FAKE_UNKNOWN_UDP,
+	IDX_DPI_DESYNC_UDPLEN_RANGE,
 	IDX_DPI_DESYNC_UDPLEN_INCREMENT,
 	IDX_DPI_DESYNC_UDPLEN_PATTERN,
 	IDX_DPI_DESYNC_CUTOFF,
@@ -2439,6 +2441,7 @@ static const struct option long_options[] = {
 	[IDX_DPI_DESYNC_FAKE_DISCORD] = {"dpi-desync-fake-discord", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_FAKE_STUN] = {"dpi-desync-fake-stun", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_FAKE_UNKNOWN_UDP] = {"dpi-desync-fake-unknown-udp", required_argument, 0, 0},
+	[IDX_DPI_DESYNC_UDPLEN_RANGE] = {"dpi-desync-udplen-range", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_UDPLEN_INCREMENT] = {"dpi-desync-udplen-increment", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_UDPLEN_PATTERN] = {"dpi-desync-udplen-pattern", required_argument, 0, 0},
 	[IDX_DPI_DESYNC_CUTOFF] = {"dpi-desync-cutoff", required_argument, 0, 0},
@@ -3281,6 +3284,21 @@ int main(int argc, char **argv)
 		case IDX_DPI_DESYNC_FAKE_UNKNOWN_UDP:
 			load_blob_to_collection(optarg, &dp->fake_unknown_udp, FAKE_MAX_UDP, 0);
 			break;
+		case IDX_DPI_DESYNC_UDPLEN_RANGE:
+		{
+			unsigned lo, hi;
+			char extra;
+			if (sscanf(optarg, "%5u-%5u%c", &lo, &hi, &extra) != 2 ||
+			    strspn(optarg, "0123456789-") != strlen(optarg) || lo > hi || hi > UINT16_MAX)
+			{
+				DLOG_ERR("udplen range must be MIN-MAX within 0..65535\n");
+				exit_clean(1);
+			}
+			dp->udplen_min = lo;
+			dp->udplen_max = hi;
+			dp->udplen_range_set = true;
+			break;
+		}
 		case IDX_DPI_DESYNC_UDPLEN_INCREMENT:
 			if (sscanf(optarg, "%d", &dp->udplen_increment) < 1 || dp->udplen_increment > 0x7FFF || dp->udplen_increment < -0x8000)
 			{

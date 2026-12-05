@@ -3,7 +3,7 @@
 
 Запуск: build/import-windows.py <распакованный релиз Windows-версии> [папка src/nfqws] [--lists src]
 
-Для Flowseal 2.0 ключ --append-compatible добавляет поддерживаемые профили рядом с набором 1.x.
+Для Flowseal 2.0 ключ --append-compatible добавляет полный набор рядом с профилями 1.x; при ошибке сохраняется прежний набор.
 
 Из каждого general*.bat берётся командная строка winws.exe, пути заменяются на
 @LISTS@/, @BASE@/bin/ и @IPSET@. Профили игрового фильтра (%GameFilter...%) уходят
@@ -90,6 +90,18 @@ def native_action(value, payload):
         options.append("--filter-l7=" + protocols[payload])
     else:
         raise ValueError(f"winws2: unsupported payload {payload}")
+    if action == "udplen":
+        args = {}
+        for field in fields:
+            key, sep, val = field.partition("=")
+            if not sep or key not in {"increment", "min", "max"} or key in args or not re.fullmatch(r"-?[0-9]+", val):
+                raise ValueError(f"winws2: unsupported udplen field {field}")
+            args[key] = int(val)
+        lo, hi = args.get("min", 0), args.get("max", 65535)
+        increment = args.get("increment", 2)
+        if not (0 <= lo <= hi <= 65535 and -32768 <= increment <= 32767):
+            raise ValueError("winws2: invalid udplen range or increment")
+        return options + [f"--dpi-desync-udplen-increment={increment}", f"--dpi-desync-udplen-range={lo}-{hi}"]
     if action not in ("fake", "multisplit", "multidisorder"):
         raise ValueError(f"winws2: unsupported action {action}")
     for field in fields:
@@ -264,6 +276,7 @@ def generate(win, dst, lists, version, append=False):
     rows, bins = [], set()
     if append:
         rows = [r for r in (dst / "strategies.tsv").read_text().splitlines() if not r.startswith("v2-")]
+    unsupported = []
     original_count = len(rows)
     for bat in sorted(win.glob("general*.bat"), key=order):
         name = bat.stem
@@ -273,7 +286,7 @@ def generate(win, dst, lists, version, append=False):
         except ValueError as exc:
             if not append:
                 raise
-            print(f"{name}: {exc}", file=sys.stderr)
+            unsupported.append(f"{name}: {exc}")
             continue
         if append:
             file = "v2-" + file
@@ -299,6 +312,8 @@ def generate(win, dst, lists, version, append=False):
                     shutil.copy2(source, dst / "strategies" / (video + suffix + ".conf.in"))
             rows.append(f"{video}\t{name} · YouTube TCP")
 
+    if unsupported:
+        raise ValueError("неполный импорт:\n" + "\n".join(unsupported))
     (dst / "strategies.tsv").write_text("\n".join(rows) + "\n")
     if original_count == len(rows):
         raise ValueError("нет совместимых стратегий")

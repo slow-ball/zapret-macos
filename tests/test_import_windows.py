@@ -47,6 +47,12 @@ class Convert(unittest.TestCase):
 
 
 class Flowseal2(unittest.TestCase):
+    def test_udplen_bounds(self):
+        opts = iw.native_action("udplen:increment=32:min=1200:max=1300", "quic_initial")
+        self.assertIn("--dpi-desync-udplen-range=1200-1300", opts)
+        with self.assertRaises(ValueError):
+            iw.native_action("udplen:min=1300:max=1200", "quic_initial")
+
     def test_inheritance_and_payload(self):
         bat = ('"winws2.exe" --template=h --hostlist-exclude="%LISTS%list-exclude.txt" --new '
                '--filter-tcp=443 --import=h --payload=tls_client_hello --lua-desync=multisplit:pos=1')
@@ -101,6 +107,25 @@ class Release(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "2.0.0"):
                     iw.main()
             self.assertEqual(saved.read_text(), "working")
+
+    def test_partial_v2_update_is_not_installed(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / ".service").mkdir()
+            (root / ".service/version.txt").write_text("2.0.0")
+            (root / "general.bat").write_text('"winws2.exe" --filter-tcp=443 --payload=tls_client_hello --lua-desync=multisplit:pos=1')
+            (root / "general (ALT).bat").write_text('"winws2.exe" --lua-desync=unmapped')
+            dst = root / "installed"
+            (dst / "strategies").mkdir(parents=True)
+            index = dst / "strategies.tsv"
+            index.write_text("general\tgeneral\n")
+            with patch.object(iw.sys, "argv", ["import", str(root), str(dst), "--append-compatible"]):
+                with self.assertRaisesRegex(SystemExit, r"general \(ALT\)"):
+                    iw.main()
+            self.assertEqual(index.read_text(), "general\tgeneral\n")
+            self.assertFalse((dst / "windows-v2-version").exists())
+            self.assertEqual(list((dst / "strategies").iterdir()), [])
 
     def test_import(self):
         with tempfile.TemporaryDirectory() as d:

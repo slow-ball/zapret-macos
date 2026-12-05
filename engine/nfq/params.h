@@ -164,6 +164,8 @@ struct desync_profile
 	struct tcp_mod tcp_mod;
 
 	int udplen_increment;
+	bool udplen_range_set;
+	uint16_t udplen_min, udplen_max;
 
 	bool filter_ipv4,filter_ipv6;
 	struct port_filters_head pf_tcp,pf_udp;

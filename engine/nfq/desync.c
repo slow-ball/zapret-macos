@@ -3618,6 +3618,8 @@ static uint8_t dpi_desync_udp_packet_play(bool replay, size_t reasm_offset, uint
 		switch (desync_mode)
 		{
 		case DESYNC_UDPLEN:
+			if (dp->udplen_range_set && (dis->len_payload < dp->udplen_min || dis->len_payload > dp->udplen_max))
+				goto send_orig;
 			pkt1_len = sizeof(pkt1);
 			if (!prepare_udp_segment((struct sockaddr *)&src, (struct sockaddr *)&dst, DF, ttl_orig, IP4_TOS(dis->ip), ip_id, IP6_FLOW(dis->ip6), fooling_orig, dp->udplen_pattern, sizeof(dp->udplen_pattern), dp->udplen_increment, dis->data_payload, dis->len_payload, pkt1, &pkt1_len))
 			{
