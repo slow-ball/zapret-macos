@@ -23,7 +23,7 @@ nfqws_install()
 		# a new file in place of the old one, never over it: macOS kills every later start of a signed
 		# binary that was overwritten while it ran
 		local b
-		for b in utunws zapret-tg; do
+		for b in flowseal.dylib utunws zapret-tg; do
 			[ -f "$tmp/x/bin/$b" ] || continue
 			cp "$tmp/x/bin/$b" "$RT/nfqws/bin/$b.new"
 			chown root:wheel "$RT/nfqws/bin/$b.new"
@@ -266,7 +266,7 @@ nfqws_conf()
 	g=$(game_mode)
 	rm -f "$RT"/lists/site-*.txt
 	{
-		if [ -s "$SITES" ]; then
+		if [ -s "$SITES" ] && [ "$(head -1 "$t")" != --flowseal-v2 ]; then
 			while IFS= read -r s; do
 				so=$(site_opts "$s")
 				[ -n "$so" ] || continue
@@ -277,12 +277,6 @@ nfqws_conf()
 				printf '%s\n' "$so" | tr ' ' '\n'
 				echo --new
 			done < <(cut -f2 "$SITES" | sort -u)
-		fi
-		# Local video experiment. Scope window changes to the first packets of video connections.
-		if [ "$(nfqws_file "$1")" = v2-general-video ]; then
-			printf '%s\n' --filter-udp=443 --hostlist-domains=googlevideo.com --drop --new \
-				--filter-tcp=443 --hostlist-domains=googlevideo.com --wssize=1:1 --wssize-cutoff=n4 \
-				--dpi-desync=multidisorder --dpi-desync-split-pos=1,midsld-1 --ip-id=zero --new
 		fi
 		if [ "$opts" = @LADDER@ ]; then
 			# video of YouTube over TCP: QUIC to its servers goes nowhere, first of all

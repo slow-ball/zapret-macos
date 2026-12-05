@@ -9,7 +9,7 @@ import re
 import shlex
 
 
-def arguments(profile, game=False, video_mode="ws-disorder"):
+def arguments(profile, game=False, video_mode="ws-disorder", keep_game_ports=False):
     root = profile.resolve().parent
     service = (root / "service.bat").read_text(encoding="utf-8-sig")
     modes = {}
@@ -51,8 +51,9 @@ def arguments(profile, game=False, video_mode="ws-disorder"):
         for arg in block:
             for var, directory in (("LISTS", "lists"), ("BIN", "bin"), ("LUA", "lua")):
                 arg = arg.replace(f"%{var}%", str(root / directory) + "/")
-            arg = arg.replace("%GameFilterTCP%", "1024-65535").replace("%GameFilterUDP%", "1024-65535")
-            if "%" in arg or not arg.startswith("--"):
+            if not keep_game_ports:
+                arg = arg.replace("%GameFilterTCP%", "1024-65535").replace("%GameFilterUDP%", "1024-65535")
+            if "%" in arg.replace("%GameFilterTCP%", "").replace("%GameFilterUDP%", "") or not arg.startswith("--"):
                 raise ValueError(f"{profile.name}: unresolved argument {arg}")
             result.append(arg)
     return result

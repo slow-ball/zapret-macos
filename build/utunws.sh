@@ -29,6 +29,7 @@ codesign --force -s - -i zapret-tg "$TMP/zapret-tg"
 codesign -v "$TMP/zapret-tg"
 
 mkdir -p "$TMP/pkg/bin"
+"$ROOT/build/flowseal-runtime.sh" "$TMP/pkg/bin"
 cp "$SRC/nfq/utunws" "$TMP/zapret-tg" "$TMP/pkg/bin/"
 cp "$SRC/LICENSE" "$TMP/pkg/"
 {

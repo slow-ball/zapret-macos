@@ -1,0 +1,12 @@
+--name="GameFilter TCP"
+--filter-tcp=@GAME_TCP@
+--ipset=@GAMEIPSET@
+--import=i
+--out-range=-n4
+--payload=tls_client_hello,http_req
+--lua-desync=fake:blob=tls_sochi_park:tcp_seq=-10000:tcp_ack=-66000:repeats=6
+--lua-desync=fake:blob=stun2:tcp_seq=-10000:tcp_ack=-66000:repeats=2
+--lua-desync=multidisorder:pos=1,midsld
+--payload=unknown
+--lua-desync=fake:blob=tls_sochi_park:tcp_seq=-10000:tcp_ack=-66000:repeats=5:payload=all
+--lua-desync=fake:blob=stun2:tcp_seq=-10000:tcp_ack=-66000:repeats=5:payload=all

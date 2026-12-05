@@ -1,0 +1,13 @@
+--name="GameFilter TCP"
+--filter-tcp=@GAME_TCP@
+--ipset=@GAMEIPSET@
+--import=i
+--out-range=-n5
+--payload=tls_client_hello
+--lua-desync=fake:blob=stun2:tcp_ts=-600000:repeats=6
+--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6
+--payload=http_req
+--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6
+--payload=unknown
+--lua-desync=fake:blob=stun2:tcp_ts=-600000:repeats=6:payload=all
+--lua-desync=fake:blob=tls_sferum:tcp_ts=-600000:repeats=6:payload=all

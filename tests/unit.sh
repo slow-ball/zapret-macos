@@ -40,7 +40,7 @@ check "файл стратегии Windows" eq "$(nfqws_file "nfqws general (SIM
 check "неизвестная стратегия Windows" eq "$(nfqws_file "nfqws нет такой")" ""
 check "стратегии Windows-версии первыми" eq "$(strategy_names | head -1)" "nfqws general"
 check "свои после них, адаптивная первой" eq "$(own_names | head -2 | tr '\n' '|')" "Адаптивная|macos|"
-check "42 стратегии" eq "$(strategy_names | wc -l | tr -d ' ')" 42
+check "62 стратегии" eq "$(strategy_names | wc -l | tr -d ' ')" 62
 check "параметры своей по имени" has "$(strategy_opts "macos (ALT5)")" "--dpi-desync=multisplit"
 check "чужое имя — без параметров" eq "$(strategy_opts "macos; rm -rf /")" ""
 check "известное имя" known_name "macos (ALT14)"
@@ -397,7 +397,7 @@ o=$(strategy_names | check_order)
 check "порядок: сначала текущая" eq "$(sed -n 1p <<<"$o")" "macos (ALT3)"
 check "порядок: потом сработавшие" eq "$(sed -n 2p <<<"$o")" "nfqws general (ALT5)"
 check "порядок: потом остальные" eq "$(sed -n 3p <<<"$o")" "nfqws general"
-check "порядок: каждая один раз, исчезнувших нет" eq "$(wc -l <<<"$o" | tr -d ' ')" 42
+check "порядок: каждая один раз, исчезнувших нет" eq "$(wc -l <<<"$o" | tr -d ' ')" 62
 o=$(windows_names | check_order)
 check "порядок --quick: только Windows-версии" eq "$(sed -n 1p <<<"$o")" "nfqws general (ALT5)"
 rm -f "$CURRENT" "$WORKED"
@@ -437,7 +437,7 @@ check "обычный адрес — не заглушка" eval '! is_stub 142.
 bad_lines=0
 while IFS= read -r l; do
 	[ -z "$l" ] || pack_option_ok "$l" || { echo "  отвергнута своя строка: $l"; bad_lines=$((bad_lines + 1)); }
-done < <(cat "$ROOT"/src/nfqws/strategies/*.conf.in; grep -hv '^#' "$ROOT"/src/nfqws/ladder-*.conf | tr ' ' '\n'; grep -v '^#' "$ROOT/src/nfqws/macos.conf" | cut -d'|' -f2 | grep -v '^@LADDER@$' | tr ' ' '\n'; deep_candidates | tr ' ' '\n')
+done < <(cat "$ROOT"/src/nfqws/strategies/general*.conf.in; grep -hv '^#' "$ROOT"/src/nfqws/ladder-*.conf | tr ' ' '\n'; grep -v '^#' "$ROOT/src/nfqws/macos.conf" | cut -d'|' -f2 | grep -v '^@LADDER@$' | tr ' ' '\n'; deep_candidates | tr ' ' '\n')
 check "пакет: все строки стратегий проходят" eq "$bad_lines" 0
 for l in "--pidfile=/tmp/x" "--debug=@/tmp/x" "--user=root" "--daemon" "--hostlist=/etc/passwd" \
 	"--dpi-desync-fake-tls=@BASE@/bin/../../etc/x.bin" "--dpi-desync-fake-tls=/etc/passwd" \

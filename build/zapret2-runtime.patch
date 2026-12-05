@@ -1,0 +1,140 @@
+diff --git a/nfq2/darkmagic.c b/nfq2/darkmagic.c
+index b1bfa3a..9b6cade 100644
+--- a/nfq2/darkmagic.c
++++ b/nfq2/darkmagic.c
+@@ -1993,64 +1993,11 @@ bool rawsend_preinit(bool bind_fix4, bool bind_fix6)
+ 	// allow ipv6 disabled systems
+ 	return rawsend_socket(AF_INET)!=-1 && (rawsend_socket(AF_INET6)!=-1 || errno==EAFNOSUPPORT);
+ }
++#include "runtime.h"
++extern flowseal_sender flowseal_send;
+ bool rawsend(const struct sockaddr* dst,uint32_t fwmark,const char *ifout,const void *data,size_t len)
+ {
+-	ssize_t bytes;
+-	int sock=rawsend_socket(dst->sa_family);
+-	if (sock==-1) return false;
+-#if defined(BSD) || defined(__linux__)
+-	if (!set_socket_fwmark(sock,fwmark)) return false;
+-#endif
+-	int salen = dst->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
+-	struct sockaddr_storage dst2;
+-	memcpy(&dst2,dst,salen);
+-	if (dst->sa_family==AF_INET6)
+-		((struct sockaddr_in6 *)&dst2)->sin6_port = 0; // or will be EINVAL in linux
+-
+-#if defined(BSD)
+-	bytes = rawsend_sendto_divert(dst->sa_family,sock,data,len);
+-	if (bytes==-1)
+-	{
+-		DLOG_PERROR("rawsend: sendto_divert");
+-		return false;
+-	}
+-	return true;
+-
+-#else
+-
+-#ifdef __linux__
+-	switch(dst->sa_family)
+-	{
+-		case AF_INET:
+-			if (!b_bind_fix4) goto nofix;
+-			break;
+-		case AF_INET6:
+-			if (!b_bind_fix6) goto nofix;
+-			break;
+-		default:
+-			return false; // should not happen
+-	}
+-
+-	// force outgoing interface for raw packets. linux may choose it wrong if ip rules exist
+-	if (setsockopt(sock, SOL_SOCKET, SO_BINDTODEVICE, ifout, ifout ? strlen(ifout)+1 : 0) == -1)
+-	{
+-		DLOG_PERROR("rawsend: setsockopt(SO_BINDTODEVICE)");
+-		return false;
+-	}
+-nofix:
+-#endif
+-
+-	// normal raw socket sendto
+-	while ((bytes = sendto(sock, data, len, 0, (struct sockaddr*)&dst2, salen))<0 && errno==EINTR);
+-	if (bytes<0)
+-	{
+-		char s[64];
+-		snprintf(s,sizeof(s),"rawsend: sendto (%zu)",len);
+-		DLOG_PERROR(s);
+-		return false;
+-	}
+-	return true;
+-#endif
++	return flowseal_send && flowseal_send(ifout, dst->sa_family, data, len);
+ }
+ 
+ #endif // not CYGWIN
+diff --git a/nfq2/nfqws.c b/nfq2/nfqws.c
+index de39b25..cea5eb2 100644
+--- a/nfq2/nfqws.c
++++ b/nfq2/nfqws.c
+@@ -2259,8 +2259,27 @@ static void WinSetIcon(void)
+ #endif
+ 
+ enum {WF_TCP_IN, WF_UDP_IN, WF_TCP_OUT, WF_UDP_OUT, WF_ICMP_IN, WF_ICMP_OUT, WF_IPP_IN, WF_IPP_OUT, WF_RAW, WF_RAWF_PART, WF_RAWF_FILTER, GLOBAL_SSID_FILTER, GLOBAL_SSID_FILTER_NEG, GLOBAL_NLM_FILTER, GLOBAL_NLM_FILTER_NEG, WF_RAWF, WF_COUNT} t_wf_index;
+-int main(int argc, char **argv)
++#include "runtime.h"
++flowseal_sender flowseal_send;
++__attribute__((visibility("default")))
++uint8_t flowseal_packet(const char *in, const char *out, const uint8_t *packet, size_t len,
++                        uint8_t *modified, size_t *modified_len)
+ {
++	ReloadCheck();
++	lua_do_gc();
++	if (params.timers) TimerPoolRun(&params.timers, &params.timers_dirty, boottime_ms());
++	return dpi_desync_packet(0, in, out, packet, len, modified, modified_len);
++}
++
++__attribute__((visibility("default")))
++int flowseal_init(int argc, char **argv, flowseal_sender sender)
++
++{
++	if (geteuid() == 0) return 1;
++	flowseal_send = sender;
++	optreset = 1;
++	optind = 1;
++
+ #ifdef __CYGWIN__
+ 	if (service_run(argc, argv))
+ 	{
+@@ -2290,7 +2309,7 @@ int main(int argc, char **argv)
+ 
+ 	srandom(time(NULL));
+ 	aes_init_keygen_tables(); // required for aes
+-	set_env_exedir(argv[0]);
++	/* The host supplies the asset directory as EXEDIR. */
+ 	set_console_io_buffering();
+ #ifdef __CYGWIN__
+ 	mask_from_bitcount6_prepare();
+@@ -2299,6 +2318,7 @@ int main(int argc, char **argv)
+ #endif
+ 
+ 	init_params(&params);
++	params.intercept = false;
+ 
+ 	ApplyDefaultBlobs(&params.blobs);
+ 
+@@ -3450,15 +3470,8 @@ fmark_err:
+ 	}
+ 	DLOG("ipcache lifetime %us\n", params.ipcache_lifetime);
+ 
+-#ifdef __linux__
+-	result = nfq_main();
+-#elif defined(BSD)
+-	result = dvt_main();
+-#elif defined(__CYGWIN__)
+-	result = win_main();
+-#else
+-#error unsupported OS
+-#endif
++return lua_init() ? 0 : 1;
++
+ ex:
+ 	cleanup_params(&params);
+ #ifdef __CYGWIN__

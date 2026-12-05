@@ -1,0 +1,7 @@
+--name="GameFilter TCP"
+--filter-tcp=@GAME_TCP@
+--ipset=@GAMEIPSET@
+--import=i
+--out-range=-n3
+--payload=tls_client_hello,http_req
+--lua-desync=hostfakesplit:host=ozon.ru:tcp_ts=-600000:repeats=4

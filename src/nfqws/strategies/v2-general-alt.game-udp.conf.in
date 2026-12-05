@@ -1,0 +1,7 @@
+--name="GameFilter UDP"
+--filter-udp=@GAME_UDP@
+--ipset=@GAMEIPSET@
+--import=i
+--out-range=-n3
+--payload=all
+--lua-desync=fake:blob=ACTIVE_GAME:repeats=12:payload=all

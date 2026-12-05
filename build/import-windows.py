@@ -24,6 +24,7 @@ import pathlib
 import re
 import shlex
 import shutil
+import runpy
 import tempfile
 import sys
 
@@ -259,6 +260,68 @@ def main():
                 raise
 
 
+def native_profile(win, bat):
+    args = runpy.run_path(str(pathlib.Path(__file__).with_name("flowseal-v2.py")))["arguments"]
+    scripts = pathlib.Path(__file__).resolve().parents[1] / "src/nfqws/flowseal"
+    blobs = dict(re.findall(r'^\s*(\w+)\s*=\s*"([\w.]+)"', (win / "lua/blobs.lua").read_text(), re.M))
+    if not blobs:
+        raise ValueError("нет таблицы образцов")
+    groups = {"main": ["--flowseal-v2"], "game-tcp": [], "game-udp": []}
+    block = []
+    for arg in args(bat, True, keep_game_ports=True) + ["--new"]:
+        if arg != "--new":
+            block.append(arg)
+            continue
+        game = next((k for k in ("TCP", "UDP") if f"--filter-{k.lower()}=%GameFilter{k}%" in block), None)
+        target = groups["game-" + game.lower() if game else "main"]
+        if target and target != ["--flowseal-v2"]:
+            target.append("--new")
+        for opt in block:
+            key, eq, val = opt.partition("=")
+            if not eq:
+                raise ValueError(f"неизвестный параметр {opt}")
+            if key == "--lua-init":
+                if val == 'zero256=string.rep(string.char(0),256)':
+                    target.append("--blob=zero256:0x" + "00"*256)
+                    continue
+                path = pathlib.Path(val[1:])
+                if not val.startswith("@") or path.parent != win.resolve() / "lua":
+                    raise ValueError("неизвестная команда Lua")
+                if path.name == "blobs.lua":
+                    for name, file in sorted(blobs.items()):
+                        target.append(f'--blob={name}:@@BASE@/bin/{bin_name(file)}')
+                    continue
+                if not (scripts / path.name).is_file() or path.read_text() != (scripts / path.name).read_text():
+                    raise ValueError(f"требуется обновление библиотеки {path.name}")
+                val = "@@BASE@/flowseal/" + path.name
+            elif key in ("--hostlist", "--hostlist-exclude", "--ipset", "--ipset-exclude"):
+                path = pathlib.Path(val)
+                if path.parent != win.resolve() / "lists" or not re.fullmatch(r"[a-z0-9-]+[.]txt", path.name):
+                    raise ValueError("неизвестный список")
+                val = "@LISTS@/" + path.name
+                if path.name == "ipset-all.txt":
+                    val = "@GAMEIPSET@" if game else "@IPSET@"
+            elif key == "--name":
+                if not re.fullmatch(r"[A-Za-z0-9 _.-]+", val):
+                    raise ValueError("неизвестное имя профиля")
+                val = '"' + val + '"'
+            else:
+                val = val.replace("%GameFilterTCP%", "@GAME_TCP@").replace("%GameFilterUDP%", "@GAME_UDP@")
+                if key not in {"--blob", "--filter-tcp", "--filter-udp", "--filter-l7", "--hostlist-domains",
+                               "--hostlist-exclude-domains", "--import", "--template", "--ipcache-hostname",
+                               "--ipcache-lifetime", "--in-range", "--out-range", "--payload", "--lua-desync"}:
+                    raise ValueError(f"неизвестный параметр {key}")
+                if not re.fullmatch(r"[A-Za-z0-9_.=,@:+-]+", val):
+                    raise ValueError(f"неизвестный аргумент {key}")
+                if key == "--lua-desync" and val.partition(":")[0] not in {
+                    "fake", "multisplit", "multidisorder", "fakedsplit", "hostfakesplit", "send", "syndata",
+                    "udplen", "quic_upgrade", "wssize", "wssize_first_retry", "wssize_compensate"}:
+                    raise ValueError(f"неизвестная операция {val}")
+            target.append(key + "=" + val)
+        block = []
+    return groups
+
+
 def generate(win, dst, lists, version, append=False):
     (dst / "strategies").mkdir(parents=True, exist_ok=True)
     for old in (dst / "strategies").glob("v2-*.conf.in" if append else "*.conf.in"):
@@ -282,8 +345,8 @@ def generate(win, dst, lists, version, append=False):
         name = bat.stem
         file = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
         try:
-            parts = convert(bat.read_text(encoding="utf-8"))
-        except ValueError as exc:
+            parts = native_profile(win, bat) if append else convert(bat.read_text(encoding="utf-8"))
+        except (ValueError, KeyError, OSError) as exc:
             if not append:
                 raise
             unsupported.append(f"{name}: {exc}")
@@ -296,22 +359,13 @@ def generate(win, dst, lists, version, append=False):
             if not lines:
                 continue
             suffix = "" if kind == "main" else "." + kind
-            used = re.findall(r"@BASE@/bin/([^\"]+)", "\n".join(lines))
+            used = re.findall(r"@BASE@/bin/([A-Za-z0-9_.-]+[.]bin)", "\n".join(lines))
             text = "\n".join(lines) + "\n"
             for b in used:
                 text = text.replace("@BASE@/bin/" + b + '"', "@BASE@/bin/" + bin_name(b) + '"')
             (dst / "strategies" / (file + suffix + ".conf.in")).write_text(text)
             bins.update(used)
         rows.append("%s\t%s" % (file, name))
-        if append and bat.name == "general.bat":
-            video = file + "-video"
-            for kind in parts:
-                suffix = "" if kind == "main" else "." + kind
-                source = dst / "strategies" / (file + suffix + ".conf.in")
-                if source.exists():
-                    shutil.copy2(source, dst / "strategies" / (video + suffix + ".conf.in"))
-            rows.append(f"{video}\t{name} · YouTube TCP")
-
     if unsupported:
         raise ValueError("неполный импорт:\n" + "\n".join(unsupported))
     (dst / "strategies.tsv").write_text("\n".join(rows) + "\n")

@@ -1,0 +1,6 @@
+--name="GameFilter TCP"
+--filter-tcp=@GAME_TCP@
+--ipset=@GAMEIPSET@
+--import=i
+--out-range=-n4
+--lua-desync=syndata

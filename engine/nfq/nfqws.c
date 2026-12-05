@@ -13,6 +13,10 @@
 #include "pools.h"
 #ifdef __APPLE__
 #include "macos_utun.h"
+#include "macsend.h"
+#include "../flowseal/runtime.h"
+#include <dlfcn.h>
+#include <sys/uio.h>
 #include "macrecv.h"
 #include "ladder.h"
 #endif
@@ -396,6 +400,52 @@ err:
 
 #elif defined(__APPLE__)
 
+// Flowseal profiles share this engine's utun, inbound capture and BPF sender.
+static char **flow_args;
+static int flow_argc;
+static uint8_t (*flow_process)(const char *, const char *, const uint8_t *, size_t, uint8_t *, size_t *);
+static uint8_t flow_modified[65536];
+
+static int flow_utun = -1;
+static char flow_utun_name[64];
+
+static bool flow_send(const char *iface, sa_family_t family, const void *packet, size_t len)
+{
+	if (flow_utun < 0) return false;
+	if (iface && !strcmp(iface, flow_utun_name))
+	{
+		uint32_t af = htonl(family);
+		struct iovec parts[] = {{ &af, sizeof(af) }, { (void *)packet, len }};
+		return writev(flow_utun, parts, 2) == (ssize_t)(sizeof(af) + len);
+	}
+	return macsend_packet(family, packet, len);
+}
+
+static bool start_flow_rules(void)
+{
+	if (!flow_args) return true;
+	if (geteuid() == 0) return false;
+	void *module = dlopen("@executable_path/flowseal.dylib", RTLD_NOW | RTLD_LOCAL);
+	if (!module) { DLOG_ERR("Flowseal: %s\n", dlerror()); return false; }
+	int (*init)(int, char **, flowseal_sender) = dlsym(module, "flowseal_init");
+	flow_process = dlsym(module, "flowseal_packet");
+	return init && flow_process && init(flow_argc, flow_args, flow_send) == 0;
+}
+
+static uint8_t mac_process(uint32_t *mark, const char *in, const char *out, uint8_t *packet, size_t *len)
+{
+	if (!flow_process) return processPacketData(mark, in, out, packet, len);
+	size_t modified_len = sizeof(flow_modified);
+	uint8_t verdict = flow_process(in, out, packet, *len, flow_modified, &modified_len);
+	if ((verdict & VERDICT_MASK) == VERDICT_MODIFY)
+	{
+		if (modified_len > 65535) return VERDICT_DROP;
+		memcpy(packet, flow_modified, modified_len);
+		*len = modified_len;
+	}
+	return verdict;
+}
+
 static int utun_main(void)
 {
 	uint8_t frame[65540] __attribute__((aligned));
@@ -471,6 +521,9 @@ static int utun_main(void)
 		fclose(Fpid);
 	}
 
+	flow_utun = fd;
+	strlcpy(flow_utun_name, ifname, sizeof(flow_utun_name));
+	if (!start_flow_rules()) { close(fd); macrecv_close(); return 1; }
 	pre_desync();
 	for (;;)
 	{
@@ -500,7 +553,7 @@ static int utun_main(void)
 					ReloadCheck();
 					uint32_t mark = 0;
 					DLOG("\npacket: len=%zu inbound %s\n", len, physical_iface);
-					processPacketData(&mark, physical_iface, ifname, frame, &len);
+					mac_process(&mark, physical_iface, ifname, frame, &len);
 				}
 				if (got < 0)
 				{
@@ -529,7 +582,7 @@ static int utun_main(void)
 		ReloadCheck();
 		uint32_t mark = 0;
 		DLOG("\npacket: id=%u len=%zu outbound utun\n", id, len);
-		uint8_t verdict = processPacketData(&mark, ifname, physical_iface, packet, &len);
+		uint8_t verdict = mac_process(&mark, ifname, physical_iface, packet, &len);
 		switch (verdict & VERDICT_MASK)
 		{
 			case VERDICT_PASS:
@@ -2573,7 +2626,29 @@ int main(int argc, char **argv)
 	}
 #endif
 
-	if (argc < 2) exithelp_clean();
+#ifdef __APPLE__
+	int first = 1;
+	if (argc > first && !strcmp(argv[first], "--dry-run")) first++;
+	if (argc > first && !strcmp(argv[first], "--flowseal-v2"))
+	{
+		// Copy words: the legacy parser frees its expanded config before startup.
+		flow_args = calloc((size_t)argc + 1, sizeof(*flow_args));
+		if (!flow_args) exit_clean(1);
+		flow_args[flow_argc++] = "utunws";
+		for (int k = first + 1; k < argc; k++)
+		{
+			if (!(flow_args[flow_argc++] = strdup(argv[k]))) exit_clean(1);
+		}
+		bDry = first == 2;
+		argc = 1;
+	}
+#endif
+
+	if (argc < 2
+#ifdef __APPLE__
+	    && !flow_args
+#endif
+	) exithelp_clean();
 	while ((v = getopt_long_only(argc, argv, "", long_options, &option_index)) != -1)
 	{
 		if (v)
@@ -3907,6 +3982,9 @@ int main(int argc, char **argv)
 			if (!test_list_files())
 				exit_clean(1);
 		}
+#endif
+		#ifdef __APPLE__
+		if (!start_flow_rules()) exit_clean(1);
 #endif
 		DLOG_CONDUP("command line parameters verified\n");
 		exit_clean(0);

@@ -224,7 +224,7 @@ func fake(_ name: String) -> [UInt8] {
     let base = name.replacingOccurrences(of: ".bin", with: "")
     func site(_ prefix: String) -> String {
         if let known = knownSites[base] { return known }
-        let rest = String(base.dropFirst(prefix.count))
+        let rest = String(base.dropFirst(prefix.count)).replacingOccurrences(of: "_[0-9]+$", with: "", options: .regularExpression)
         // a renamed one: eight hex digits instead of the site
         return rest.contains("_") ? rest.replacingOccurrences(of: "_", with: ".") : "www.google.com"
     }

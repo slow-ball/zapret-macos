@@ -1,10 +1,7 @@
---filter-tcp="@GAME_TCP@"
---ipset="@GAMEIPSET@"
---ipset-exclude="@LISTS@/ipset-exclude.txt"
---ipset-exclude="@LISTS@/ipset-exclude-user.txt"
---dpi-desync-cutoff=n4
---dpi-desync=multisplit
---dpi-desync-any-protocol=1
---dpi-desync-split-pos=1
---dpi-desync-split-seqovl=681
---dpi-desync-split-seqovl-pattern="@BASE@/bin/tls_clienthello_www_google_com.bin"
+--name="GameFilter TCP"
+--filter-tcp=@GAME_TCP@
+--ipset=@GAMEIPSET@
+--import=i
+--out-range=-n3
+--payload=all
+--lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=tls_google:payload=all
