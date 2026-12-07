@@ -33,20 +33,19 @@ jobs:
           # zapret speaks the language of macOS; the checks below look for Russian text
           defaults write -g AppleLanguages -array ru en
 
+      - name: build the engine under test
+        run: |
+          build/utunws.sh engine-dist
+          mkdir engine-pkg && tar -xzf engine-dist/utunws.tar.gz -C engine-pkg
+          # Before the release is pinned, install must start the engine from this commit.
+          sudo mkdir -p /opt/zapret-macos/nfqws/bin
+          sudo install -m 755 engine-pkg/bin/{utunws,flowseal.dylib,zapret-tg} /opt/zapret-macos/nfqws/bin/
+          sed -n 's/^NQ_TAG=\([^ ]*\).*/\1/p' src/zapret.sh | sudo tee /opt/zapret-macos/nfqws/bin/VERSION
+
       - name: install
         run: |
           sudo "$Z" install --no-app
           ! test -e /opt/zapret
-
-      - name: the engine of this commit
-        run: |
-          # the release's engine is pinned (NQ_TAG); e2e checks the one of engine/ as it is now
-          build/utunws.sh engine-dist
-          mkdir engine-pkg && tar -xzf engine-dist/utunws.tar.gz -C engine-pkg
-          sudo install -m 755 engine-pkg/bin/flowseal.dylib /opt/zapret-macos/nfqws/bin/flowseal.dylib
-          sudo cp engine-pkg/bin/utunws /opt/zapret-macos/nfqws/bin/utunws.new
-          sudo mv -f /opt/zapret-macos/nfqws/bin/utunws.new /opt/zapret-macos/nfqws/bin/utunws
-          sudo "$Z" start
           pgrep -x utunws
           curl -fsS -o /dev/null -m 20 https://www.google.com/
 
