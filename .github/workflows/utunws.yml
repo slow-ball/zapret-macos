@@ -20,9 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: build
+        env:
+          BUILD_NUMBER: ${{ inputs.number }}
         run: |
           build/utunws.sh dist
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]
+          engine_sha=$(shasum -a 256 dist/utunws.tar.gz | cut -d' ' -f1)
+          sed -i '' -e "s/^NQ_TAG=utunws-[0-9]* /NQ_TAG=utunws-$BUILD_NUMBER /" -e "s/^NQ_SHA256=.*/NQ_SHA256=$engine_sha/" src/zapret.sh
           build/app.sh dist
+          grep -q "^NQ_SHA256=$engine_sha$" dist/zapret.app/Contents/Resources/project/src/zapret.sh
       - name: release
         env:
           GH_TOKEN: ${{ github.token }}
