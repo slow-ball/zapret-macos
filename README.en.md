@@ -25,7 +25,7 @@ zapret adapts to each site. Control it from the menu bar.
 - **Smart mode.** Handles known blocked sites, failing connections and your own site list.
 - **Telegram proxy.** Connect from the menu and switch routes automatically when a connection fails.
 - **Encrypted DNS.** Choose from four providers. zapret checks the resolver after you install its profile.
-- **Signed updates.** Strategies refresh automatically. Use the menu bar, widget or <kbd>⌃⌥Z</kbd>.
+- **Signed updates.** Flowseal’s Windows strategies update automatically between app releases. Use the menu bar, widget or <kbd>⌃⌥Z</kbd>.
 
 ## Installation
 

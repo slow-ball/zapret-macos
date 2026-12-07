@@ -56,7 +56,7 @@ zapret.app (SwiftUI)  ──sudo -n──▶  zapret.sh (bash)  ──launchd─
 
 ## Стратегии
 
-- `src/nfqws/strategies.tsv` — из Windows-версии, обновляются workflow Import strategies (`strategies.yml`, раз в день).
+- `src/nfqws/strategies.tsv` — каталог профилей Flowseal 2 и новее. Правила Lua исполняет модуль zapret2 в процессе utunws. Каталог обновляет workflow Import strategies (`strategies.yml`, раз в день).
 - `src/nfqws/macos.conf` — свои; ступени адаптивной сверх них — `ladder-extra.conf`, для QUIC и голоса —
   `ladder-quic.conf` и `ladder-voice.conf`; новые приёмы делает генератор (`auto_ladder_evolve`, `service.sh`).
 - Фейковые пакеты (`src/nfqws/bin`) — свои: `build/fakes.swift` делает ClientHello, QUIC Initial (RFC 9001) и
