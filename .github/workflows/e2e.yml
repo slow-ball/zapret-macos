@@ -124,6 +124,9 @@ jobs:
 
       - name: scopes and the game filter
         run: |
+          # Native Windows profiles keep inbound capture enabled in every scope.
+          # Use a fixed macOS profile to verify that smart scope alone opens it.
+          sudo "$Z" start macos
           # three rounds: restarts of the engine must not race
           for round in 1 2 3; do
             for s in smart lists all; do sudo "$Z" scope "$s"; pgrep -x utunws; done
