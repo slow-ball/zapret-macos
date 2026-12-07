@@ -21,9 +21,6 @@ cp src/nfqws/strategies/*.conf.in "$d/nfqws/strategies/" &&
 	cp src/nfqws/strategies.tsv src/nfqws/windows-version src/nfqws/ipset-game.txt "$d/nfqws/" &&
 	cp src/nfqws/bin/*.bin "$d/nfqws/bin/" &&
 	cp src/list-general.txt src/list-google.txt src/list-exclude.txt src/ipset-exclude.txt "$d/lists/" || exit 1
-# Profiles tied to the bundled engine ship with it, outside the shared v1 pack.
-rm -f "$d"/nfqws/strategies/v2-*.conf.in
-awk -F'\t' '$1 !~ /^v2-/' src/nfqws/strategies.tsv > "$d/nfqws/strategies.tsv" || exit 1
 when=$(TZ=UTC git log -1 --date=format-local:%Y%m%d.%H%M --format=%cd -- \
 	src/nfqws/strategies src/nfqws/strategies.tsv src/nfqws/windows-version src/nfqws/bin src/nfqws/ipset-game.txt \
 	src/list-general.txt src/list-google.txt src/list-exclude.txt src/ipset-exclude.txt)

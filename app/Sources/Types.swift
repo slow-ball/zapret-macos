@@ -61,6 +61,7 @@ struct Status: Decodable, Equatable {
     var ladder = 0
     /// YouTube video over QUIC; off — over TCP, which the adaptive strategy tunes (zapret.sh video)
     var videoQuic = true
+    var videoWindow = false
 
     init() {}
 
@@ -78,12 +79,13 @@ struct Status: Decodable, Equatable {
         telegramConnected = get(.telegramConnected, telegramConnected); telegramReachable = get(.telegramReachable, telegramReachable)
         telegramLink = get(.telegramLink, telegramLink); flowsealTelegram = get(.flowsealTelegram, flowsealTelegram)
         pack = get(.pack, pack); packOn = get(.packOn, packOn); ladder = get(.ladder, ladder); videoQuic = get(.videoQuic, videoQuic)
+        videoWindow = get(.videoWindow, videoWindow)
     }
 
     private enum Keys: String, CodingKey {
         case version, previous, installed, running, strategy, engine, scope, game, autostart, autofix, autoupdate, vpn, ipv6
         case found, sites, project, telegram, telegramRunning, telegramConnected, telegramReachable, telegramLink, flowsealTelegram, pack, packOn, ladder,
-            videoQuic
+            videoQuic, videoWindow
     }
 }
 

@@ -21,8 +21,8 @@ cmd_status()
 		printf '"telegram":%s,"telegramRunning":%s,"telegramConnected":%s,"telegramReachable":%s,"telegramLink":%s,"flowsealTelegram":%s,' \
 			"$(jbool telegram_on)" "$tr" "$tc" "$ta" "$(jstr "$(telegram_on && telegram_link)")" \
 			"$(jbool flowseal_tg_running)"
-		printf '"pack":%s,"packOn":%s,"ladder":%s,"videoQuic":%s,' "$(jstr "$(pack_active && pack_stamp)")" "$(jbool packs_on)" \
-			"$(count_entries "$LADDER_STATE")" "$(jbool video_quic)"
+		printf '"pack":%s,"packOn":%s,"ladder":%s,"videoQuic":%s,"videoWindow":%s,' "$(jstr "$(pack_active && pack_stamp)")" "$(jbool packs_on)" \
+			"$(count_entries "$LADDER_STATE")" "$(jbool video_quic)" "$(jbool video_window)"
 		printf '"autostart":%s,"autofix":%s,"autoupdate":%s,"vpn":%s,"ipv6":%s,"found":%s,"sites":%s,"project":%s}\n' \
 			"$(jbool autostart_on)" "$(jbool watchdog_on)" "$(jbool autoupdate_on)" "$(jbool vpn_active)" \
 			"$(jbool [ "$(cat /var/run/zapret-macos.nfqws-ipv6 2>/dev/null)" = 1 ])" \

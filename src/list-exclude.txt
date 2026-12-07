@@ -130,3 +130,6 @@ steampowered.com
 steamusercontent.com
 sumatrapdfreader.org
 win-rar.com
+# Windows-версия 2.0.0
+msftconnecttest.com
+msftncsi.com

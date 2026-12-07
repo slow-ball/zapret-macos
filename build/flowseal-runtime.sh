@@ -11,7 +11,7 @@ fetch() {
     git -C "$2" checkout -q --detach FETCH_HEAD
     test "$(git -C "$2" rev-parse HEAD)" = "$3"
 }
-fetch https://github.com/bol-van/zapret2 "$tmp/core" 4d635a68095c1828ce715d5a595ffcb4a1671ad7
+fetch https://github.com/bol-van/zapret2 "$tmp/core" 248baa775e8469cdb525686d41610300d8b7e958
 fetch https://github.com/lua/lua "$tmp/lua" 6e22fedb74cf0c9b6656e9fce8b7331db847c605
 git -C "$tmp/core" apply "$root/build/zapret2-darwin-thread.patch" "$root/build/zapret2-runtime.patch"
 sources=()

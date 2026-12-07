@@ -43,6 +43,7 @@ jobs:
           # the release's engine is pinned (NQ_TAG); e2e checks the one of engine/ as it is now
           build/utunws.sh engine-dist
           mkdir engine-pkg && tar -xzf engine-dist/utunws.tar.gz -C engine-pkg
+          sudo install -m 755 engine-pkg/bin/flowseal.dylib /opt/zapret-macos/nfqws/bin/flowseal.dylib
           sudo cp engine-pkg/bin/utunws /opt/zapret-macos/nfqws/bin/utunws.new
           sudo mv -f /opt/zapret-macos/nfqws/bin/utunws.new /opt/zapret-macos/nfqws/bin/utunws
           sudo "$Z" start

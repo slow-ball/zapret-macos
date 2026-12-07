@@ -37,6 +37,7 @@ struct MenuPanel: View {
             Task { await model.refreshDNS() }
         }
         .onDisappear { model.stopPolling() }
+        .task { await model.refreshStrategies() }
     }
 
     private var header: some View {

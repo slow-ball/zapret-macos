@@ -3,9 +3,9 @@
 
 Запуск: build/import-windows.py <распакованный релиз Windows-версии> [папка src/nfqws] [--lists src]
 
-Для Flowseal 2.0 ключ --append-compatible добавляет полный набор рядом с профилями 1.x; при ошибке сохраняется прежний набор.
+Импортирует полный набор Flowseal 2 и новее; при ошибке сохраняется прежний набор.
 
-Из каждого general*.bat берётся командная строка winws.exe, пути заменяются на
+Из каждого general*.bat берётся командная строка winws2.exe, пути заменяются на
 @LISTS@/, @BASE@/bin/ и @IPSET@. Профили игрового фильтра (%GameFilter...%) уходят
 в отдельные <стратегия>.game-tcp.conf.in и .game-udp.conf.in с @GAME_TCP@, @GAME_UDP@
 и @GAMEIPSET@: они подключаются, только когда игровой фильтр включён.
@@ -206,11 +206,6 @@ def merge_lists(win, src, version):
 
 def main():
     args = sys.argv[1:]
-    append = "--append-compatible" in args
-    if append:
-        args.remove("--append-compatible")
-        if "--lists" in args:
-            sys.exit("--append-compatible preserves the installed lists")
     lists = None
     if "--lists" in args:
         i = args.index("--lists")
@@ -219,6 +214,8 @@ def main():
     win = pathlib.Path(args[0])
     dst = pathlib.Path(args[1] if len(args) > 1 else "src/nfqws")
     version = (win / ".service" / "version.txt").read_text().strip()
+    if not re.fullmatch(r"[0-9]+(?:[.][0-9]+)+[a-z]?", version) or int(version.split(".")[0]) < 2:
+        sys.exit(f"Требуется Flowseal 2 или новее: {version}")
     if not any(win.glob("general*.bat")):
         sys.exit(f"Windows {version}: нет профилей general*.bat")
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -231,11 +228,8 @@ def main():
                 shutil.copy2(lists / name, staged_lists / name)
         if (dst / "strategies").is_dir():
             shutil.copytree(dst / "strategies", stage / "strategies", ignore=shutil.ignore_patterns("*.conf.in"))
-        if append:
-            shutil.copytree(dst / "strategies", stage / "strategies", dirs_exist_ok=True)
-            shutil.copy2(dst / "strategies.tsv", stage / "strategies.tsv")
         try:
-            generate(win, stage, staged_lists, version, append)
+            generate(win, stage, staged_lists, version)
         except (ValueError, OSError) as exc:
             sys.exit(f"Windows {version}: {exc}. Текущий набор сохранён.")
         dst.mkdir(exist_ok=True)
@@ -315,19 +309,19 @@ def native_profile(win, bat):
                     raise ValueError(f"неизвестный аргумент {key}")
                 if key == "--lua-desync" and val.partition(":")[0] not in {
                     "fake", "multisplit", "multidisorder", "fakedsplit", "hostfakesplit", "send", "syndata",
-                    "udplen", "quic_upgrade", "wssize", "wssize_first_retry", "wssize_compensate"}:
+                    "udplen", "quic_upgrade", "wssize", "wssize_first_retry", "wssize_compensate", "wssize_fixer"}:
                     raise ValueError(f"неизвестная операция {val}")
             target.append(key + "=" + val)
         block = []
     return groups
 
 
-def generate(win, dst, lists, version, append=False):
+def generate(win, dst, lists, version):
     (dst / "strategies").mkdir(parents=True, exist_ok=True)
-    for old in (dst / "strategies").glob("v2-*.conf.in" if append else "*.conf.in"):
+    for old in (dst / "strategies").glob("*.conf.in"):
         old.unlink()
     service = win / ".service" / "ipset-service.txt"
-    if service.exists() and not append:
+    if service.exists():
         (dst / "ipset-game.txt").write_text(service.read_text().replace("\r", ""))
 
     def order(path):
@@ -337,23 +331,16 @@ def generate(win, dst, lists, version, append=False):
                 path.stem.replace(")", ""))
 
     rows, bins = [], set()
-    if append:
-        rows = [r for r in (dst / "strategies.tsv").read_text().splitlines() if not r.startswith("v2-")]
     unsupported = []
-    original_count = len(rows)
     for bat in sorted(win.glob("general*.bat"), key=order):
         name = bat.stem
         file = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
         try:
-            parts = native_profile(win, bat) if append else convert(bat.read_text(encoding="utf-8"))
+            parts = native_profile(win, bat)
         except (ValueError, KeyError, OSError) as exc:
-            if not append:
-                raise
             unsupported.append(f"{name}: {exc}")
             continue
-        if append:
-            file = "v2-" + file
-            name = f"{name} · {version}"
+        file = "v2-" + file
 
         for kind, lines in parts.items():
             if not lines:
@@ -369,13 +356,13 @@ def generate(win, dst, lists, version, append=False):
     if unsupported:
         raise ValueError("неполный импорт:\n" + "\n".join(unsupported))
     (dst / "strategies.tsv").write_text("\n".join(rows) + "\n")
-    if original_count == len(rows):
+    if not rows:
         raise ValueError("нет совместимых стратегий")
-    stamp = "windows-v2-version" if append else "windows-version"
+    stamp = "windows-version"
     (dst / stamp).write_text(version + "\n")
     if lists:
         merge_lists(win, lists, version)
-    print("Windows %s: стратегий %d, файлов фейков %d" % (version, len(rows) - original_count, len(bins)))
+    print("Windows %s: стратегий %d, файлов фейков %d" % (version, len(rows), len(bins)))
 
 
 if __name__ == "__main__":

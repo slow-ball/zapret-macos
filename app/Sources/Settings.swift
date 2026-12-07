@@ -70,6 +70,13 @@ struct SettingsPage: View {
                         .disabled(s.strategy != Strategy.adaptive.name)
                 }
                 SettingsRow(
+                    symbol: "play.rectangle", tint: Theme.youtube, title: "Тестовый режим видео YouTube",
+                    text: "Меняет размер окна TCP на видеосерверах YouTube. Для сравнения на Windows-стратегиях."
+                ) {
+                    toggle(s.videoWindow) { v in Task { await model.setVideoWindow(v) } }
+                        .disabled(!s.strategy.hasPrefix("nfqws "))
+                }
+                SettingsRow(
                     symbol: "gamecontroller.fill", tint: .pink, title: "Игры",
                     text: "Как Game Filter в Windows-версии: порты 1024–65535 серверов игр", last: true
                 ) {

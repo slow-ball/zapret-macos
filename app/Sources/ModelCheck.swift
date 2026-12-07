@@ -59,8 +59,7 @@ extension AppModel {
         }
         deep?.finished = true
         lastAction = Date()
-        let list = await Shell.run(["list"])
-        strategies = list.out.split(separator: "\n").map { Strategy(name: String($0)) }
+        await refreshStrategies()
         await refreshStatus()
         await checkHealth(force: true)
     }

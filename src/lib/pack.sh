@@ -10,7 +10,7 @@
 # lists come from it (nq_dir, list_file), and without it — from the release again. Our own strategies of
 # macOS and the code come only with releases.
 
-PACK_URL="https://github.com/$REPO/releases/download/pack"
+PACK_URL="https://github.com/$REPO/releases/download/pack-v2"
 
 # the stamp of a pack: <version of the Windows version>+<UTC date and time of the pack>
 pack_stamp() { cat "$RT/pack/STAMP" 2>/dev/null; }
@@ -21,6 +21,13 @@ pack_option_ok()
 {
 	local l=$1 v
 	case "$l" in *..*|*'$'*|*'`'*|*\\*) return 1 ;; esac
+	case "$l" in
+		--flowseal-v2|--lua-init=@@BASE@/flowseal/zapret-lib.lua|--lua-init=@@BASE@/flowseal/zapret-antidpi.lua|--lua-init=@@BASE@/flowseal/wssize-compensate.lua|--lua-init=@@BASE@/flowseal/wssize-retry.lua|--lua-init=@@BASE@/flowseal/quic-upgrade.lua) return 0 ;;
+		--name=*) [[ $l =~ ^--name=\"[a-zA-Z0-9_.\ -]+\"$ ]]; return ;;
+		--blob=*) [[ $l =~ ^--blob=[a-zA-Z0-9_]+:(0x[0-9A-Fa-f]+|@@BASE@/bin/[a-zA-Z0-9_.-]+[.]bin)$ ]]; return ;;
+		--lua-desync=*) [[ $l =~ ^--lua-desync=(fake|multisplit|multidisorder|fakedsplit|hostfakesplit|send|syndata|udplen|quic_upgrade|wssize|wssize_fixer|wssize_first_retry|wssize_compensate)(:[a-z_0-9]+(=[a-zA-Z0-9.,_=+-]+)?)*$ ]]; return ;;
+		--template=*|--import=*|--in-range=*|--out-range=*|--payload=*|--ipcache-hostname=*|--ipcache-lifetime=*) [[ ${l#*=} =~ ^[a-zA-Z0-9_,-]+$ ]]; return ;;
+	esac
 	[[ $l =~ ^--(new|ip-id=[a-z]+|filter-(tcp|udp)=\"?[0-9,@A-Z_-]+\"?|filter-l3=ipv[46]|filter-l7=[a-z0-9,]+|hostlist(-exclude)?-domains=[a-z0-9.,-]+|(hostlist|hostlist-exclude|hostlist-auto|ipset|ipset-exclude)=.+|dpi-desync(-[a-z0-9]+)*(=.+)?|dup(-[a-z0-9]+)*(=.+)?|orig(-[a-z0-9]+)*(=.+)?)$ ]] || return 1
 	# a value with a path: a fake payload of the pack or a list of zapret
 	v=${l#*=}

@@ -29,6 +29,7 @@ struct StrategiesPage: View {
             group("Windows", "Стратегии Windows-версии от Flowseal")
             group("macOS", "Свои: разбиение пакетов и фейки; и найденные глубоким подбором")
         }
+        .task { await model.refreshStrategies() }
     }
 
     private var autopick: some View {

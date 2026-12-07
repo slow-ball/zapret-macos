@@ -1,46 +1,24 @@
-general	general
-general-alt	general (ALT)
-general-alt2	general (ALT2)
-general-alt3	general (ALT3)
-general-alt4	general (ALT4)
-general-alt5	general (ALT5)
-general-alt6	general (ALT6)
-general-alt7	general (ALT7)
-general-alt8	general (ALT8)
-general-alt9	general (ALT9)
-general-alt10	general (ALT10)
-general-alt11	general (ALT11)
-general-alt12	general (ALT12)
-general-alt13	general (ALT13)
-general-exp	general (EXP)
-general-fake-tls-auto	general (FAKE TLS AUTO)
-general-fake-tls-auto-alt	general (FAKE TLS AUTO ALT)
-general-fake-tls-auto-alt2	general (FAKE TLS AUTO ALT2)
-general-fake-tls-auto-alt3	general (FAKE TLS AUTO ALT3)
-general-simple-fake	general (SIMPLE FAKE)
-general-simple-fake-alt	general (SIMPLE FAKE ALT)
-general-simple-fake-alt2	general (SIMPLE FAKE ALT2)
-v2-general	general · 2.0.0
-v2-general-alt	general (ALT) · 2.0.0
-v2-general-alt2	general (ALT2) · 2.0.0
-v2-general-alt3	general (ALT3) · 2.0.0
-v2-general-alt4	general (ALT4) · 2.0.0
-v2-general-alt5	general (ALT5) · 2.0.0
-v2-general-alt6	general (ALT6) · 2.0.0
-v2-general-alt7	general (ALT7) · 2.0.0
-v2-general-alt8	general (ALT8) · 2.0.0
-v2-general-alt9	general (ALT9) · 2.0.0
-v2-general-alt10	general (ALT10) · 2.0.0
-v2-general-alt11	general (ALT11) · 2.0.0
-v2-general-alt12	general (ALT12) · 2.0.0
-v2-general-alt13	general (ALT13) · 2.0.0
-v2-general-alt14	general (ALT14) · 2.0.0
-v2-general-exp	general (EXP) · 2.0.0
-v2-general-fake-tls-auto	general (FAKE TLS AUTO) · 2.0.0
-v2-general-fake-tls-auto-alt	general (FAKE TLS AUTO ALT) · 2.0.0
-v2-general-fake-tls-auto-alt2	general (FAKE TLS AUTO ALT2) · 2.0.0
-v2-general-fake-tls-auto-alt3	general (FAKE TLS AUTO ALT3) · 2.0.0
-v2-general-fake-tls-auto-alt4	general (FAKE TLS AUTO ALT4) · 2.0.0
-v2-general-simple-fake	general (SIMPLE FAKE) · 2.0.0
-v2-general-simple-fake-alt	general (SIMPLE FAKE ALT) · 2.0.0
-v2-general-simple-fake-alt2	general (SIMPLE FAKE ALT2) · 2.0.0
+v2-general	general
+v2-general-alt	general (ALT)
+v2-general-alt2	general (ALT2)
+v2-general-alt3	general (ALT3)
+v2-general-alt4	general (ALT4)
+v2-general-alt5	general (ALT5)
+v2-general-alt6	general (ALT6)
+v2-general-alt7	general (ALT7)
+v2-general-alt8	general (ALT8)
+v2-general-alt9	general (ALT9)
+v2-general-alt10	general (ALT10)
+v2-general-alt11	general (ALT11)
+v2-general-alt12	general (ALT12)
+v2-general-alt13	general (ALT13)
+v2-general-alt14	general (ALT14)
+v2-general-exp	general (EXP)
+v2-general-fake-tls-auto	general (FAKE TLS AUTO)
+v2-general-fake-tls-auto-alt	general (FAKE TLS AUTO ALT)
+v2-general-fake-tls-auto-alt2	general (FAKE TLS AUTO ALT2)
+v2-general-fake-tls-auto-alt3	general (FAKE TLS AUTO ALT3)
+v2-general-fake-tls-auto-alt4	general (FAKE TLS AUTO ALT4)
+v2-general-simple-fake	general (SIMPLE FAKE)
+v2-general-simple-fake-alt	general (SIMPLE FAKE ALT)
+v2-general-simple-fake-alt2	general (SIMPLE FAKE ALT2)

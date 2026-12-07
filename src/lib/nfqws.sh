@@ -48,10 +48,7 @@ strategy_template()
 	if is_windows "$1"; then
 		f=$(nfqws_file "$1")
 		[ -n "$f" ] || return 1
-		case "$f" in
-			v2-*) f="$RT/nfqws/strategies/$f${2:+.$2}.conf.in" ;;
-			*) f=$(nq_dir)/strategies/$f${2:+.$2}.conf.in ;;
-		esac
+		f=$(nq_dir)/strategies/$f${2:+.$2}.conf.in
 	else
 		f=$RT/nfqws/macos/${2:-main}.conf.in
 	fi
@@ -214,8 +211,28 @@ put_ladder()
 # voice in place of @QUIC@ and @VOICE@
 put_desync()
 {
-	awk -v o="$1" -v q="$(udp_rungs quic | head -1)" -v v="$(udp_rungs voice | head -1)" '
+	awk -v fixer="$(jbool video_window)" -v o="$1" -v q="$(udp_rungs quic | head -1)" -v v="$(udp_rungs voice | head -1)" '
 		function put(s,   n, a, i) { n = split(s, a, " "); for (i = 1; i <= n; i++) print a[i] }
+		NR == 1 { flowseal = ($0 == "--flowseal-v2") }
+		flowseal && $0 == "--lua-init=@@BASE@/flowseal/zapret-antidpi.lua" {
+			print
+			print "--lua-init=@@BASE@/flowseal/wssize-fixer.lua"
+			next
+		}
+		# On macOS the Windows receive-window profile stalls the video CDN handshake.
+		# Match its TCP media traffic first, leaving the imported rules intact.
+		flowseal && $0 == "--name=\"GooglevideoWS\"" {
+			print "--name=\"Googlevideo macOS\""
+			print "--filter-tcp=443"
+			print "--hostlist-domains=googlevideo.com"
+			if (fixer == "true") {
+				print "--payload=all"
+				print "--lua-desync=wssize_fixer:wsize=1:scale=1"
+			}
+			print "--payload=tls_client_hello"
+			print "--lua-desync=multidisorder:pos=midsld"
+			print "--new"
+		}
 		$0 == "@DESYNC@" { put(o); next }
 		$0 == "@QUIC@" { put(q); next }
 		$0 == "@VOICE@" { put(v); next }
@@ -253,7 +270,6 @@ nfqws_conf()
 	known_name "$1" || return 1
 	t=$(strategy_template "$1") || return 1
 	base=$(nq_dir)
-	case "$t" in "$RT/nfqws/strategies/v2-"*) base="$RT/nfqws" ;; esac
 	is_windows "$1" || { opts=$(strategy_opts "$1"); [ -n "$opts" ] || return 1; }
 	case "$(scope)" in
 		all) ipset=$RT/lists/ipset-any.txt ;;
@@ -294,7 +310,7 @@ nfqws_conf()
 				cat "$f"
 			fi
 		done
-	} | sed -e "s|@BASE@|$base|g" -e "s|@LISTS@|$RT/lists|g" -e "s|@IPSET@|$ipset|g" \
+	} | sed -e "s|@BASE@/flowseal/|$RT/nfqws/flowseal/|g" -e "s|@BASE@|$base|g" -e "s|@LISTS@|$RT/lists|g" -e "s|@IPSET@|$ipset|g" \
 		-e "s|@GAME_TCP@|1024-65535|g" -e "s|@GAME_UDP@|1024-65535|g" -e "s|@GAMEIPSET@|$(nq_dir)/ipset-game.txt|g" > "$2"
 }
 

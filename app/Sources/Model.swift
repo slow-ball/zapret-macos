@@ -186,10 +186,16 @@ final class AppModel {
         poller = nil
     }
 
+    func refreshStrategies() async {
+        guard installed, !demo else { return }
+        let list = await Shell.run(["list"])
+        guard list.ok, !Task.isCancelled else { return }
+        strategies = list.out.split(separator: "\n").map { Strategy(name: String($0)) }
+    }
+
     func refresh() async {
         await refreshStatus()
-        let list = await Shell.run(["list"])
-        strategies = list.out.split(separator: "\n").map { Strategy(name: String($0)) }
+        await refreshStrategies()
         await refreshFound()
         await checkHealth(force: true)
         await fetchRemoteVersion()
@@ -295,6 +301,7 @@ final class AppModel {
 
     func setScope(_ v: String) async { await privileged(["scope", v]) }
     func setGame(_ v: String) async { await privileged(["game", v]) }
+    func setVideoWindow(_ on: Bool) async { await privileged(["video", on ? "window-on" : "window-off"]) }
     func setVideoTCP(_ on: Bool) async { await privileged(["video", on ? "tcp" : "quic"]) }
     func setAutostart(_ on: Bool) async { await privileged(["autostart", on ? "on" : "off"]) }
     func setAutofix(_ on: Bool) async { await privileged(["watchdog", on ? "on" : "off"]) }

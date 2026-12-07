@@ -114,17 +114,21 @@ class Release(unittest.TestCase):
             root = pathlib.Path(folder)
             (root / ".service").mkdir()
             (root / ".service/version.txt").write_text("2.0.0")
-            (root / "general.bat").write_text('"winws2.exe" --filter-tcp=443 --payload=tls_client_hello --lua-desync=multisplit:pos=1')
-            (root / "general (ALT).bat").write_text('"winws2.exe" --lua-desync=unmapped')
+            (root / "lua").mkdir()
+            (root / "lua/blobs.lua").write_text('  sample = "sample.bin"\n')
+            (root / "service.bat").write_text('call :youtube_ws_mode ws-disorder\nset "YoutubeWSOptions=value"\nset "YoutubeWSProfile=value"\n')
+            prefix = 'start "zapret" "%BIN%winws2.exe" --filter-tcp=443 '
+            (root / "general.bat").write_text(prefix + '--lua-desync=multisplit:pos=1')
+            (root / "general (ALT).bat").write_text(prefix + '--lua-desync=unmapped')
             dst = root / "installed"
             (dst / "strategies").mkdir(parents=True)
             index = dst / "strategies.tsv"
             index.write_text("general\tgeneral\n")
-            with patch.object(iw.sys, "argv", ["import", str(root), str(dst), "--append-compatible"]):
+            with patch.object(iw.sys, "argv", ["import", str(root), str(dst)]):
                 with self.assertRaisesRegex(SystemExit, r"general \(ALT\)"):
                     iw.main()
             self.assertEqual(index.read_text(), "general\tgeneral\n")
-            self.assertFalse((dst / "windows-v2-version").exists())
+            self.assertFalse((dst / "windows-version").exists())
             self.assertEqual(list((dst / "strategies").iterdir()), [])
 
     def test_import(self):
@@ -136,8 +140,12 @@ class Release(unittest.TestCase):
             (win / ".service" / "version.txt").write_text("9.9.9\n")
             (win / "general (ALT2).bat").write_text(BAT)
             (win / "general.bat").write_text(BAT)
-            for b in ("quic_initial_www_google_com.bin", "tls_clienthello_blocked_example.bin"):
-                (win / "bin" / b).write_bytes(b"x")
+            (win / "lua").mkdir()
+            (win / "lua/blobs.lua").write_text('  sample = "sample.bin"\n')
+            (win / "service.bat").write_text('call :youtube_ws_mode ws-disorder\nset "YoutubeWSOptions=value"\nset "YoutubeWSProfile=value"\n')
+            bat = 'start "zapret" "%BIN%winws2.exe" --filter-tcp=443 --lua-desync=multisplit:pos=1 --new --filter-tcp=%GameFilterTCP% --payload=all'
+            for path in win.glob("general*.bat"):
+                path.write_text(bat)
             dst = pathlib.Path(d) / "nfqws"
             saved, iw.SKIP = iw.SKIP, set()
             try:
@@ -147,12 +155,12 @@ class Release(unittest.TestCase):
                 iw.SKIP = saved
             self.assertEqual((dst / "windows-version").read_text().strip(), "9.9.9")
             rows = (dst / "strategies.tsv").read_text().splitlines()
-            self.assertEqual(rows, ["general\tgeneral", "general-alt2\tgeneral (ALT2)"])
-            self.assertTrue((dst / "strategies" / "general.game-tcp.conf.in").exists())
+            self.assertEqual(rows, ["v2-general\tgeneral", "v2-general-alt2\tgeneral (ALT2)"])
+            self.assertTrue((dst / "strategies" / "v2-general.game-tcp.conf.in").exists())
             # the fakes are build/fakes.swift's: none copied, the names in the strategies, a blocked one renamed
             self.assertFalse((dst / "bin").exists())
-            text = (dst / "strategies" / "general.conf.in").read_text()
-            self.assertIn("@BASE@/bin/quic_initial_www_google_com.bin", text)
+            text = (dst / "strategies" / "v2-general.conf.in").read_text()
+            self.assertIn("--flowseal-v2", text)
 
 
 if __name__ == "__main__":

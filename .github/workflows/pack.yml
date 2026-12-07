@@ -37,7 +37,7 @@ jobs:
           rm -f "$RUNNER_TEMP/pack-key"
       - name: publish
         run: |
-          gh release view pack >/dev/null 2>&1 ||
-            gh release create pack --prerelease --latest=false --title "Свежие стратегии" \
+          gh release view pack-v2 >/dev/null 2>&1 ||
+            gh release create pack-v2 --prerelease --latest=false --title "Свежие стратегии" \
               --notes "Свежие стратегии, фейки и списки между релизами. zapret забирает их сам, ставить вручную не нужно."
-          gh release upload pack out/pack.tar.gz out/pack.tar.gz.sig --clobber
+          gh release upload pack-v2 out/pack.tar.gz out/pack.tar.gz.sig --clobber

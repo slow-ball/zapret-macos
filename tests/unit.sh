@@ -36,11 +36,12 @@ json() { python3 -I -c 'import json, sys; json.loads(sys.stdin.read())' <<<"$1" 
 # strategies
 check "Windows-версия по префиксу" is_windows "nfqws general (ALT13)"
 check "свои — не Windows" eval '! is_windows "macos (ALT5)"'
-check "файл стратегии Windows" eq "$(nfqws_file "nfqws general (SIMPLE FAKE)")" general-simple-fake
+check "файл стратегии Windows" eq "$(nfqws_file "nfqws general (SIMPLE FAKE)")" v2-general-simple-fake
 check "неизвестная стратегия Windows" eq "$(nfqws_file "nfqws нет такой")" ""
 check "стратегии Windows-версии первыми" eq "$(strategy_names | head -1)" "nfqws general"
 check "свои после них, адаптивная первой" eq "$(own_names | head -2 | tr '\n' '|')" "Адаптивная|macos|"
-check "62 стратегии" eq "$(strategy_names | wc -l | tr -d ' ')" 62
+strategy_count=$(($(wc -l < "$NQ_STRATS") + $(own_names | wc -l)))
+check "все стратегии в каталоге" eq "$(strategy_names | wc -l | tr -d ' ')" "$strategy_count"
 check "параметры своей по имени" has "$(strategy_opts "macos (ALT5)")" "--dpi-desync=multisplit"
 check "чужое имя — без параметров" eq "$(strategy_opts "macos; rm -rf /")" ""
 check "известное имя" known_name "macos (ALT14)"
@@ -59,10 +60,19 @@ check "без точки — не адрес" eq "$(host_of localhost)" ""
 c="$TMP/n.conf"
 echo all > "$RT/scope"; rm -f "$RT/game"
 nfqws_conf "nfqws general (ALT13)" "$c"
+check "Windows использует нативные профили" eq "$(head -1 "$c")" --flowseal-v2
 check "все сайты: ipset-any" has "$(cat "$c")" "ipset-any.txt"
 check "без игр: нет игровых портов" lacks "$(cat "$c")" "1024-65535"
+nfqws_conf "nfqws general" "$c"
+video_profiles=$(awk '/^--name="Googlevideo( macOS|WS)"$/ { print }' "$c")
+check "видеопрофиль macOS выбран раньше Windows" eq "$video_profiles" $'--name="Googlevideo macOS"\n--name="GooglevideoWS"'
+check "обычный режим без коррекции окна" lacks "$(cat "$c")" "--lua-desync=wssize_fixer:"
+touch "$RT/video-window"
+nfqws_conf "nfqws general (ALT11)" "$c"
+check "тестовый режим ALT11 использует коррекцию окна" has "$(cat "$c")" "--lua-desync=wssize_fixer:wsize=1:scale=1"
+rm -f "$RT/video-window"
 echo smart > "$RT/scope"
-nfqws_conf "nfqws general (ALT13)" "$c"
+nfqws_conf "macos" "$c"
 check "умный: автосписок" has "$(cat "$c")" "--hostlist-auto="
 check "умный: ipset-none" has "$(cat "$c")" "ipset-none.txt"
 check "умный: известные заблокированные" has "$(cat "$c")" 'list-blocked.txt'
@@ -87,13 +97,13 @@ check "заблокированные: в списках движка" eval 'gre
 unset -f curl
 echo all > "$RT/scope"; echo all > "$RT/game"
 nfqws_conf "nfqws general (ALT13)" "$c"
-check "игры TCP и UDP" eq "$(grep -c -- '"1024-65535"' "$c")" 2
+check "игры TCP и UDP" eq "$(grep -c -- '1024-65535' "$c")" 2
 check "игры: свой IP-список" has "$(cat "$c")" "ipset-game.txt"
-check "плейсхолдеров не осталось" lacks "$(cat "$c")" "@"
+check "плейсхолдеров не осталось" eval '! grep -Eq "@[A-Z_]+@" "$c"'
 nfqws_conf "macos (ALT5)" "$c"
 check "своя: параметры вместо @DESYNC@" eq "$(grep -c -- '--dpi-desync=multisplit' "$c")" 5
 check "своя: QUIC как в general" has "$(cat "$c")" "quic_initial_www_google_com.bin"
-check "своя: игры из шаблона" eq "$(grep -c -- '"1024-65535"' "$c")" 2
+check "своя: игры из шаблона" eq "$(grep -c -- '1024-65535' "$c")" 2
 check "своя: плейсхолдеров не осталось" lacks "$(cat "$c")" "@"
 check "своя: путь к фейкам" has "$(nfqws_conf "macos (ALT8)" "$c"; cat "$c")" "--dpi-desync-split-seqovl-pattern=$RT/nfqws/bin/tls_clienthello_www_google_com.bin"
 # the adaptive one: every profile of the template once per rung
@@ -105,7 +115,7 @@ check "адаптивная: голос — 4 ступени" eq "$(grep -c -- '
 check "адаптивная: пороги автосписка не меняются" eq "$(grep -c -- '^--hostlist-auto-fail-threshold' "$c")" 0
 check "адаптивная: файл ступеней один" eq "$(grep -c -- '--ladder-state=' "$c")" 1
 check "адаптивная: подъёмы видны в журнале" has "$(cat "$c")" "--hostlist-auto-debug="
-check "адаптивная: игровые профили не размножены" eq "$(grep -c -- '"1024-65535"' "$c")" 2
+check "адаптивная: игровые профили не размножены" eq "$(grep -c -- '1024-65535' "$c")" 2
 check "адаптивная: плейсхолдеров не осталось" lacks "$(cat "$c")" "@"
 rm -f "$LADDER_RUNGS"
 printf 'nfqws general\nmacos (ALT7)\n' > "$WORKED"
@@ -289,12 +299,10 @@ rm -f "$RT/game" "$RT/scope"
 check "неизвестная стратегия — ошибка" eval '! nfqws_conf "nfqws нет такой" "$c"'
 
 # sites with their own strategy get the first profile
-check "параметры Windows-стратегии для сайта" has "$(site_opts "nfqws general (ALT13)")" "--dpi-desync=fake,hostfakesplit"
-check "без фильтров и списков" lacks "$(site_opts "nfqws general (ALT13)")" "--hostlist"
-check "без кавычек" lacks "$(site_opts "nfqws general (ALT13)")" '"'
+check "нативные профили не передаются старому формату подбора сайта" eq "$(site_opts "nfqws general (ALT13)")" ""
 check "параметры своей для сайта" eq "$(site_opts "macos (ALT2)")" "--dpi-desync=multidisorder --dpi-desync-split-pos=1"
 printf 'example.com\tmacos (ALT3)\n' > "$SITES"
-nfqws_conf "nfqws general" "$c"
+nfqws_conf "macos" "$c"
 check "профиль сайта первый" eq "$(head -2 "$c" | tr '\n' ' ')" "--filter-tcp=80,443 --hostlist=$RT/lists/site-1.txt "
 check "в профиле сайта — его стратегия" eq "$(sed -n 3,4p "$c" | tr '\n' ' ')" "--dpi-desync=multidisorder --dpi-desync-split-pos=2,sniext+1 "
 check "список сайта" eq "$(cat "$RT/lists/site-1.txt")" example.com
@@ -397,7 +405,7 @@ o=$(strategy_names | check_order)
 check "порядок: сначала текущая" eq "$(sed -n 1p <<<"$o")" "macos (ALT3)"
 check "порядок: потом сработавшие" eq "$(sed -n 2p <<<"$o")" "nfqws general (ALT5)"
 check "порядок: потом остальные" eq "$(sed -n 3p <<<"$o")" "nfqws general"
-check "порядок: каждая один раз, исчезнувших нет" eq "$(wc -l <<<"$o" | tr -d ' ')" 62
+check "порядок: каждая один раз, исчезнувших нет" eq "$(wc -l <<<"$o" | tr -d ' ')" "$strategy_count"
 o=$(windows_names | check_order)
 check "порядок --quick: только Windows-версии" eq "$(sed -n 1p <<<"$o")" "nfqws general (ALT5)"
 rm -f "$CURRENT" "$WORKED"
@@ -433,11 +441,23 @@ check "заглушка DNS" is_stub 0.0.0.0
 check "локальный адрес — заглушка" is_stub 10.10.34.35
 check "обычный адрес — не заглушка" eval '! is_stub 142.250.74.14'
 
+# Clear only a known journal, retaining its inode for the process writing it.
+journal_fixture() (
+	need_root() { :; }
+	LOG=$TMP/journal
+	echo entry > "$LOG"
+	local inode
+	inode=$(stat -f %i "$LOG")
+	! cmd_clear_log "$LOG" && ! cmd_clear_log zapret extra && [ -s "$LOG" ] &&
+		cmd_clear_log zapret && [ ! -s "$LOG" ] && [ "$(stat -f %i "$LOG")" = "$inode" ]
+)
+check "очистка только выбранного журнала" journal_fixture
+
 # fresh strategies without a release: only options of the bypass, paths only into their folders
 bad_lines=0
 while IFS= read -r l; do
 	[ -z "$l" ] || pack_option_ok "$l" || { echo "  отвергнута своя строка: $l"; bad_lines=$((bad_lines + 1)); }
-done < <(cat "$ROOT"/src/nfqws/strategies/general*.conf.in; grep -hv '^#' "$ROOT"/src/nfqws/ladder-*.conf | tr ' ' '\n'; grep -v '^#' "$ROOT/src/nfqws/macos.conf" | cut -d'|' -f2 | grep -v '^@LADDER@$' | tr ' ' '\n'; deep_candidates | tr ' ' '\n')
+done < <(cat "$ROOT"/src/nfqws/strategies/v2-general*.conf.in; grep -hv '^#' "$ROOT"/src/nfqws/ladder-*.conf | tr ' ' '\n'; grep -v '^#' "$ROOT/src/nfqws/macos.conf" | cut -d'|' -f2 | grep -v '^@LADDER@$' | tr ' ' '\n'; deep_candidates | tr ' ' '\n')
 check "пакет: все строки стратегий проходят" eq "$bad_lines" 0
 for l in "--pidfile=/tmp/x" "--debug=@/tmp/x" "--user=root" "--daemon" "--hostlist=/etc/passwd" \
 	"--dpi-desync-fake-tls=@BASE@/bin/../../etc/x.bin" "--dpi-desync-fake-tls=/etc/passwd" \

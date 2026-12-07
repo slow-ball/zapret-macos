@@ -48,7 +48,7 @@ struct JournalPage: View {
                     let selected = source
                     clearing = true
                     Task {
-                        let result = await Shell.admin("/bin/sh", ["-c", #": > "$1""#, "zapret", selected.path])
+                        let result = await Shell.run(["clear-log", selected.rawValue], root: true)
                         if result.ok {
                             if source == selected { lines = Self.tail(selected.path) }
                         } else if !result.err.contains("-128") {

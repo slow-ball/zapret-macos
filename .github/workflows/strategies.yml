@@ -28,9 +28,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           latest=$(gh release view -R Flowseal/zapret-discord-youtube --json tagName -q .tagName)
+          [[ "$latest" =~ ^[0-9]+([.][0-9]+)+[a-z]?$ ]] || exit 1
+          [[ ${latest%%.*} -ge 2 ]] || exit 0
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
           stamp=src/nfqws/windows-version
-          case "$latest" in 2.*) stamp=src/nfqws/windows-v2-version ;; esac
+          [ "$(printf '%s\n' "$latest" "$(cat "$stamp")" | sort -V | tail -1)" = "$latest" ] || exit 0
           if [ -f "$stamp" ] && [ "$latest" = "$(cat "$stamp")" ]; then
             echo "Стратегии уже из $latest"
           elif git ls-remote --exit-code origin "refs/heads/strategies-$latest" >/dev/null; then
@@ -43,10 +45,8 @@ jobs:
         run: |
           curl -fsSL -o w.tar.gz "https://github.com/Flowseal/zapret-discord-youtube/archive/refs/tags/${{ steps.v.outputs.latest }}.tar.gz"
           mkdir w && tar -xzf w.tar.gz -C w --strip-components=1
-          case "$(cat w/.service/version.txt | tr -d '\r\n')" in
-            2.*) build/import-windows.py w src/nfqws --append-compatible ;;
-            *) build/import-windows.py w src/nfqws --lists src ;;
-          esac
+          test "$(tr -d '\r\n' <w/.service/version.txt)" = "${{ steps.v.outputs.latest }}"
+          build/import-windows.py w src/nfqws --lists src
           rm -rf w w.tar.gz
           # the fakes the new strategies name, ours
           xcrun swift build/fakes.swift src/nfqws
@@ -55,7 +55,9 @@ jobs:
         run: |
           build/utunws.sh dist
           mkdir u && tar -xzf dist/utunws.tar.gz -C u
+          set -o pipefail
           build/check-nfqws.sh u/bin/utunws | tee check.txt
+          build/pack.sh dist
           rm -rf u dist
       - name: pull request
         if: steps.v.outputs.new == '1'
@@ -95,7 +97,7 @@ jobs:
           v=${{ steps.v.outputs.latest }}
           # sites the lists didn't have: base domains (the last two labels) new to the project
           base() { grep -hvE '^[[:space:]]*(#|$)' "$@" | tr -d '\r^' | awk -F. 'NF >= 2 { print $(NF-1) "." $NF }' | sort -u; }
-          git show HEAD~1:src/list-general.txt HEAD~1:src/list-google.txt HEAD~1:src/list-exclude.txt > old.txt
+          for f in list-general list-google list-exclude; do git show "HEAD~1:src/$f.txt"; done > old.txt
           fresh=$(comm -13 <(base old.txt) <(base src/list-general.txt src/list-google.txt src/list-exclude.txt))
           if [ -n "$fresh" ]; then
             printf 'Новые сайты в списках — слить после просмотра:\n%s\n' "$fresh" | gh pr comment "strategies-$v" --body-file -

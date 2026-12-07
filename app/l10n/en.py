@@ -190,6 +190,8 @@ EN = {
 "быстрее": "faster",
 "провайдер сбросил соединение": "the provider reset the connection",
 "провайдер подменил страницу": "the provider replaced the page",
+"Тестовый режим видео YouTube": "Experimental YouTube playback",
+"Меняет размер окна TCP на видеосерверах YouTube. Для сравнения на Windows-стратегиях.": "Adjusts the TCP window for YouTube video servers. Compare playback on Windows strategies.",
 "Видео YouTube — по TCP": "YouTube video over TCP",
 "Для 4K: адаптивная сама подбирает скорость видео по TCP, а у QUIC её не измерить": "For 4K: the adaptive strategy tunes the speed of video over TCP; over QUIC it can't be measured",
 "приём %lld": "trick %lld",

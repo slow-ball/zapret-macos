@@ -12,7 +12,7 @@ checkout() {
     git -C "$2" checkout -q --detach FETCH_HEAD
     test "$(git -C "$2" rev-parse HEAD)" = "$3"
 }
-checkout https://github.com/bol-van/zapret2 "$work/core" 4d635a68095c1828ce715d5a595ffcb4a1671ad7
+checkout https://github.com/bol-van/zapret2 "$work/core" 248baa775e8469cdb525686d41610300d8b7e958
 checkout https://github.com/lua/lua "$work/lua" 6e22fedb74cf0c9b6656e9fce8b7331db847c605
 git -C "$work/core" apply "$root/build/zapret2-darwin-thread.patch"
 sources=()

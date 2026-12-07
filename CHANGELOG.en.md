@@ -2,10 +2,12 @@
 
 ## 1.0.3
 
-- All 24 Flowseal 2.0 strategies, including YouTube rules and the game filter.
+- 24 strategies from Flowseal’s Windows version with automatic updates.
+- Fixed YouTube video loading with the new strategies. Settings now includes an experimental playback mode.
+- Updated zapret2 to release connection memory earlier and handle Lua initialization scripts that return a value.
 - Telegram recovers stalled connections.
-- Compact DNS selector with provider rollback.
-- More precise YouTube and Discord checks.
+- Simplified DNS selection.
+- Added password-free log clearing.
 
 ## 1.0.2
 

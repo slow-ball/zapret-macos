@@ -180,6 +180,7 @@ case "$1" in
 	update)     shift; cmd_update "$@" ;;
 	repair)     shift; cmd_repair "$@" ;;
 	reset)      shift; cmd_reset "$@" ;;
+	clear-log)  shift; cmd_clear_log "$@" ;;
 	pack)       shift; cmd_pack "$@" ;;
 	uninstall)  shift; cmd_uninstall "$@" ;;
 	help|-h|--help) usage ;;

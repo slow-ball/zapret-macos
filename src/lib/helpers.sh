@@ -38,14 +38,7 @@ notify()
 # the deep search found (lines of $DSTRATS). own and found ones are options for TCP put into a template
 # the list of the Windows version's strategies: of a fresh pack (pack.sh) or of the release
 nq_tsv()        { if pack_active; then echo "$RT/pack/nfqws/strategies.tsv"; else echo "$NQ_STRATS"; fi; }
-windows_catalog()
-{
-	local selected
-	selected=$(nq_tsv)
-	awk -F'\t' 'NF == 2 && $1 !~ /^v2-/' "$selected"
-	# Native 2.0 profiles belong to the installed engine, including with an older signed pack.
-	awk -F'\t' 'NF == 2 && $1 ~ /^v2-/' "$NQ_STRATS"
-}
+windows_catalog() { cat "$(nq_tsv)"; }
 windows_names() { windows_catalog | awk -F'\t' '{ print "nfqws " $2 }'; }
 # lines of both files; no file or no lines is no error: these functions go into pipes
 own_lines()
@@ -144,6 +137,11 @@ sync_runtime()
 	cp "$SRC"/lib/*.sh "$RT/lib/"
 	cp "$SRC"/lang/*.tsv "$RT/lang/"
 	cp -R "$SRC/nfqws/." "$RT/nfqws/"
+	local state
+	for state in "$CURRENT" "$WORKED" "$SITES"; do
+		[ -f "$state" ] && grep -q "nfqws .* · " "$state" || continue
+		sed -E '/(^|[[:space:]])nfqws /s/ · [0-9]+(\.[0-9]+)+[a-z]?$//' "$state" > "$state.migrate" && mv "$state.migrate" "$state"
+	done
 	echo "$PROJECT" > "$RT/project"
 	install_sudoers
 	chown -R root:wheel "$RT"
@@ -174,6 +172,9 @@ install_sudoers()
 	{
 		echo "# zapret-macos: the app runs these without a password"
 		printf '%%admin ALL=(root) NOPASSWD:'
+		for c in zapret engine telegram; do
+			printf ' %s clear-log %s,' "$RT/zapret.sh" "$c"
+		done
 		for c in start stop check scope game video autostart watchdog autoupdate learn found diag telegram site sites-check dns deep repair update reset pack; do
 			printf ' %s %s, %s %s *,' "$RT/zapret.sh" $c "$RT/zapret.sh" $c
 		done | sed 's/,$//'
@@ -246,6 +247,20 @@ write_lists()
 }
 
 # logs are kept small: the last ~300 KB of each once it grows past 1 MB
+cmd_clear_log()
+{
+	[ "$#" = 1 ] || return 1
+	local f
+	case "$1" in
+		zapret) f=$LOG ;;
+		engine) f=/var/log/zapret-macos-nfqws.log ;;
+		telegram) f=/var/log/zapret-macos-telegram.log ;;
+		*) return 1 ;;
+	esac
+	need_root clear-log "$1"
+	[ -f "$f" ] && [ ! -L "$f" ] && : > "$f"
+}
+
 trim_logs()
 {
 	local f
