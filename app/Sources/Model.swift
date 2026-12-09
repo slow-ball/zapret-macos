@@ -43,9 +43,14 @@ final class AppModel {
 
     var installed: Bool { Shell.installed }
     var current: Strategy? { strategies.first { $0.name == status.strategy } }
+    /// an update is offered when either part of zapret is behind the release: the app bundle and the
+    /// scripts of the project are replaced separately, and one of them may be newer than the other
     var updateAvailable: Bool {
-        guard let r = remoteVersion, !status.version.isEmpty else { return false }
-        return r.compare(status.version, options: .numeric) == .orderedDescending
+        guard let r = remoteVersion else { return false }
+        let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        return [mine, status.version]
+            .filter { !$0.isEmpty }
+            .contains { r.compare($0, options: .numeric) == .orderedDescending }
     }
 
     private var previousPath: NWPath?

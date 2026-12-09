@@ -345,6 +345,12 @@ echo 1.0.0 > "$RT/previous"
 check "предыдущая версия" eq "$(VERSION=1.0.1 previous_version)" 1.0.0
 check "предыдущая — не та же" eq "$(VERSION=1.0.0 previous_version)" ""
 rm -f "$RT/previous"
+# an install over an older version (a release unpacked by hand, the project of a fresh app) is the
+# version to go back to, exactly like an update
+echo 1.0.0 > "$RT/VERSION"
+VERSION=1.0.1 sync_runtime
+check "установка поверх: предыдущая записана" eq "$(cat "$RT/previous" 2>/dev/null)" 1.0.0
+rm -f "$RT/previous"
 
 # signed releases
 ssh-keygen -q -t ed25519 -N "" -C test -f "$TMP/key"
@@ -465,9 +471,12 @@ for l in "--pidfile=/tmp/x" "--debug=@/tmp/x" "--user=root" "--daemon" "--hostli
 	"--dpi-desync-fake-tls=@BASE@/x.sh" "--hostlist=@LISTS@/list.sh" "--filter-l3=all"; do
 	check "пакет: отвергнуто $l" eval '! pack_option_ok "$l"'
 done
-"$ROOT/build/pack.sh" "$TMP/pk" >/dev/null 2>&1
+# CI builds the pack under umask 077 (the signing key): the engine reads it as nobody, so the archive
+# must carry the read bits for others all the same
+(umask 077; "$ROOT/build/pack.sh" "$TMP/pk" >/dev/null 2>&1)
 mkdir -p "$TMP/pk/x" && tar -xzf "$TMP/pk/pack.tar.gz" -C "$TMP/pk/x"
 check "пакет: собранный проходит проверку" pack_valid "$TMP/pk/x"
+check "пакет: читается движком (nobody)" eq "$(find "$TMP/pk/x" ! -perm -o=r | head -1)" ""
 cp -R "$TMP/pk/x" "$TMP/pk/extra" && echo x > "$TMP/pk/extra/nfqws/run.sh"
 check "пакет: лишний файл — нет" eval '! pack_valid "$TMP/pk/extra" 2>/dev/null'
 cp -R "$TMP/pk/x" "$TMP/pk/link" && ln -s /etc/passwd "$TMP/pk/link/lists/list-google.txt.x"

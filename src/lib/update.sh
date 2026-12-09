@@ -57,6 +57,8 @@ cmd_update()
 			finish_update "$SELF"
 			ok "Обновлено до %s" "$VERSION"
 		else
+			# the scripts are current, the app may not be: an update stopped before it was replaced
+			app_installed && cmd_app --if-outdated
 			ok "Установлена последняя версия (%s)" "$VERSION"
 		fi
 		return

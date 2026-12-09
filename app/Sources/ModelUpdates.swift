@@ -9,18 +9,39 @@ extension AppModel {
     func fetchRemoteVersion() async -> Bool {
         // the screenshots show their own state, not GitHub's
         guard !demo else { return true }
+        var v = await latestFromRedirect()
+        // a provider or a proxy that rewrites the redirect: the same answer from the API
+        if v == nil { v = await latestFromAPI() }
+        guard let v else { return false }
+        // the demo may have begun while GitHub answered
+        guard !demo else { return true }
+        remoteVersion = v
+        return true
+    }
+
+    private func latestFromRedirect() async -> String? {
         let url = URL(string: "https://github.com/slow-ball/zapret-macos/releases/latest")!
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.httpMethod = "HEAD"
         guard let (_, response) = try? await URLSession.shared.data(for: request),
             let tag = response.url?.lastPathComponent, tag.hasPrefix("v")
-        else { return false }
+        else { return nil }
         let v = String(tag.dropFirst())
-        guard v.allSatisfy({ $0.isNumber || $0 == "." }) else { return false }
-        // the demo may have begun while GitHub answered
-        guard !demo else { return true }
-        remoteVersion = v
-        return true
+        return v.allSatisfy({ $0.isNumber || $0 == "." }) ? v : nil
+    }
+
+    /// api.github.com/repos/…/releases/latest: tag_name, the same "vX.Y.Z"
+    private func latestFromAPI() async -> String? {
+        struct Release: Decodable { let tag_name: String }
+        guard let url = URL(string: "https://api.github.com/repos/slow-ball/zapret-macos/releases/latest") else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let tag = (try? JSONDecoder().decode(Release.self, from: data))?.tag_name, tag.hasPrefix("v")
+        else { return nil }
+        let v = String(tag.dropFirst())
+        return v.allSatisfy({ $0.isNumber || $0 == "." }) ? v : nil
     }
 
     /// the button: asks GitHub right now and says what it found

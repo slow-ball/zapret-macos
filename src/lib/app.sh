@@ -12,7 +12,8 @@ cmd_app()
 	local tmp ok=1 have
 	if [ "$1" = --if-outdated ]; then
 		have=$(defaults read /Applications/zapret.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)
-		[ "$have" = "$VERSION" ] && return 0
+		# only an older app is replaced: the scripts may be the older part, and a newer app stays
+		newer "$VERSION" "$have" || return 0
 		say "Обновляю приложение: %s → %s" "${have:-?}" "$VERSION"
 	fi
 	tmp=$(mktemp -d)

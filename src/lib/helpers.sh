@@ -131,6 +131,11 @@ sync_runtime()
 {
 	[ "$SRC" = "$RT" ] && return
 	mkdir -p "$RT"
+	# the version that ran before this one: going back offers it too, and not only an update changes it —
+	# a release unpacked by hand or the project of a fresh app replaces the scripts the same way
+	local was
+	was=$(cat "$RT/VERSION" 2>/dev/null)
+	[ -n "$was" ] && [ "$was" != "$VERSION" ] && valid_version "$was" && echo "$was" > "$RT/previous"
 	cp "$SRC/zapret.sh" "$SRC/VERSION" \
 		"$SRC/list-general.txt" "$SRC/list-google.txt" "$SRC/list-exclude.txt" "$SRC/ipset-exclude.txt" "$RT/"
 	mkdir -p "$RT/nfqws" "$RT/telegram" "$RT/lib" "$RT/lang"
