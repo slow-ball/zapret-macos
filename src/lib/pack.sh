@@ -11,6 +11,7 @@
 # macOS and the code come only with releases.
 
 PACK_URL="https://github.com/$REPO/releases/download/pack-v2"
+PACK_MODES=""          # the modes of the installed pack are fixed once per run (pack_modes)
 
 # the stamp of a pack: <version of the Windows version>+<UTC date and time of the pack>
 pack_stamp() { cat "$RT/pack/STAMP" 2>/dev/null; }
@@ -68,10 +69,24 @@ pack_valid()
 	awk -F'\t' 'NF != 2 || $1 !~ /^[a-z0-9-]+$/ { bad = 1 } END { exit bad }' "$d/nfqws/strategies.tsv"
 }
 
+# the engine drops root before it reads the pack (droproot) and runs as nobody: every file of the pack
+# must be readable by others. a pack built under umask 077 came root-only, and then no strategy of the
+# Windows version started at all, so an installed pack gets its modes fixed on first use
+pack_modes()
+{
+	[ "$(id -u)" = 0 ] || return 0
+	[ -z "$PACK_MODES" ] || return 0
+	PACK_MODES=1
+	[ -n "$(find "$RT/pack" \( -type d ! -perm -o=rx \) -o \( -type f ! -perm -o=r \) 2>/dev/null | head -1)" ] &&
+		chmod -R u+rwX,go+rX,go-w "$RT/pack" 2>/dev/null
+	return 0
+}
+
 # a pack is used while it is on and its Windows version is not older than the release's
 pack_active()
 {
 	packs_on && [ -f "$RT/pack/STAMP" ] || return 1
+	pack_modes
 	local mine theirs
 	mine=$(cat "$RT/nfqws/windows-version" 2>/dev/null)
 	theirs=$(cat "$RT/pack/nfqws/windows-version" 2>/dev/null)
@@ -118,7 +133,8 @@ cmd_pack()
 			rm -rf "$RT/pack.new"
 			mv "$tmp/x" "$RT/pack.new"
 			chown -R root:wheel "$RT/pack.new"
-			chmod -R go-w "$RT/pack.new"
+			# the engine reads the pack as nobody: the modes of the archive are not trusted
+			chmod -R u+rwX,go+rX,go-w "$RT/pack.new"
 			rm -rf "$RT/pack"
 			mv "$RT/pack.new" "$RT/pack"
 			rm -rf "$tmp"

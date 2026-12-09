@@ -349,14 +349,17 @@ nfqws_untry()
 
 nfqws_dry_run()
 {
-	local tmp ret
+	local tmp err ret
 	tmp=$(mktemp)
+	err=$(mktemp)
 	{ echo --dry-run; cat "$1"; } > "$tmp"
 	# @file is read only when it is the first argument
 	# in a subshell: bash would report a start macOS killed (see cmd_start)
-	( "$RT/nfqws/bin/utunws" "@$tmp" ) >/dev/null 2>&1
+	( "$RT/nfqws/bin/utunws" "@$tmp" ) >/dev/null 2>"$err"
 	ret=$?
-	rm -f "$tmp"
+	# the app shows only that the engine rejected the strategy: why goes to the log
+	[ $ret = 0 ] || log "dry-run: $(tail -1 "$err")"
+	rm -f "$tmp" "$err"
 	return $ret
 }
 

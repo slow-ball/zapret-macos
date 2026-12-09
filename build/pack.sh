@@ -27,6 +27,10 @@ when=$(TZ=UTC git log -1 --date=format-local:%Y%m%d.%H%M --format=%cd -- \
 [ -n "$when" ] || { echo "нет истории git" >&2; exit 1; }
 echo "$(cat src/nfqws/windows-version)+$when" > "$d/STAMP"
 
+# the engine reads the pack as nobody (droproot), while the runner's umask is 077 (the signing key):
+# without the read bits for others not a single strategy of the Windows version starts
+chmod -R u+rwX,go+rX,go-w "$d" || exit 1
+
 # the same check the macs do before they take a pack
 export ZAPRET_LIB_ONLY=1 ZAPRET_TEST_RT="$TMP/rt"
 # shellcheck source=src/zapret.sh
