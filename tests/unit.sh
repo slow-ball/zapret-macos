@@ -288,6 +288,8 @@ as_user() { echo 000; }
 check "сторож: нет ответа — недоступен" eval '! yt_answers https://x/'
 unset -f as_user
 . "$ROOT/src/lib/helpers.sh"
+# the source brings the real one back: the tests must not write to /etc
+install_sudoers() { :; }
 unset -f cmd_start trick_ok
 . "$ROOT/src/lib/start.sh"; . "$ROOT/src/lib/service.sh"
 rm -f "$LADDER_RUNGS" "$LADDER_GEN" "$LADDER_RETIRED" "$CURRENT" "$RT/ladder-evolved"; : > "$LADDER_STATS"; : > "$LADDER_STATE"
