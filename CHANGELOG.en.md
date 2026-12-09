@@ -1,5 +1,13 @@
 # Changes
 
+## 1.0.4
+
+- Strategies of the Windows version start again: the fresh strategy pack was installed readable only by root
+  while the engine runs unprivileged. The modes are fixed on use, and packs are built readable.
+- “Restore version” after a manual install offers the version that was there before it, not an older one.
+- The app offers an update even when zapret’s files are newer than the app itself, and updates by the button.
+- The update check retries through the GitHub API when a provider rewrites the redirect.
+
 ## 1.0.3
 
 - 24 strategies from Flowseal’s Windows version with automatic updates.
