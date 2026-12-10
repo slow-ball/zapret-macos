@@ -27,6 +27,8 @@ zapret adapts to each site. Control it from the menu bar.
 - **Encrypted DNS.** Choose from four providers. zapret checks the resolver after you install its profile.
 - **Signed updates.** Flowseal’s Windows strategies update automatically between app releases. Use the menu bar, widget or <kbd>⌃⌥Z</kbd>.
 
+How it works and how it differs from SOCKS wrappers — [docs/why-zapret.en.md](docs/why-zapret.en.md).
+
 ## Installation
 
 1. Download **[zapret.dmg](https://github.com/slow-ball/zapret-macos/releases/latest/download/zapret.dmg)** and drag zapret to Applications.

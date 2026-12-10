@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// The first letter of a line of the checks in capitals: they are sentences, and a lowercase start
+/// looks as if it was written in a hurry. "iPhone", "zapret" as a name — a capital is fine there too
+func sentenceCapitalized(_ text: String) -> String {
+    guard let first = text.first, first.isLowercase else { return text }
+    return first.uppercased() + String(text.dropFirst())
+}
+
 struct DiagnosticsPage: View {
     @Environment(AppModel.self) private var model
     @State private var reportSheet = false
@@ -38,7 +45,7 @@ struct DiagnosticsPage: View {
                             ForEach(section.items) { item in
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                                     icon(item.kind)
-                                    Text(item.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                                    Text(sentenceCapitalized(item.text)).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 8)
                                     if let fix = item.fix {
                                         Button(AppModel.fixTitle(fix)) { Task { await model.applyFix(fix) } }

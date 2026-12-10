@@ -154,3 +154,28 @@ cmd_game()
 	ok "игровой фильтр: %s" "$(game_name)"
 	if running; then cmd_start; fi
 }
+
+# a VPN takes the default route, and the rules of zapret match only the packets of the physical
+# interface: it stands aside. vpn keep is for a split-tunnel VPN, where Russian sites go past the
+# tunnel and are exactly what zapret helps: the checks, the watchdog and the diagnostics then treat a
+# VPN as a working network
+cmd_vpn()
+{
+	case "$1" in
+		keep)
+			need_root vpn keep
+			mkdir -p "$RT"
+			touch "$RT/vpn-keep"
+			ok "при включённом VPN zapret продолжает работать"
+			;;
+		auto)
+			need_root vpn auto
+			rm -f "$RT/vpn-keep"
+			ok "при включённом VPN zapret уступает VPN"
+			;;
+		""|status)
+			if vpn_keep; then say "при включённом VPN: zapret работает"; else say "при включённом VPN: zapret уступает VPN"; fi
+			;;
+		*) die "vpn: keep или auto" ;;
+	esac
+}

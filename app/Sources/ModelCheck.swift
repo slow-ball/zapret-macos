@@ -9,8 +9,8 @@ extension AppModel {
         check = CheckRun()
         // the passwordless rule must exist: check streams its output, the password dialog can't
         let probe = await Shell.run(["found"], root: true)
-        if probe.needsPassword, !status.project.isEmpty {
-            _ = await Shell.admin(status.project + "/src/zapret.sh", ["start"])
+        if probe.needsPassword {
+            _ = await Shell.admin(Shell.script, ["start"])
         }
         let job = Shell.Job()
         checkJob = job
@@ -43,8 +43,8 @@ extension AppModel {
         deep = DeepRun(site: site)
         lastAction = Date()
         let probe = await Shell.run(["found"], root: true)
-        if probe.needsPassword, !status.project.isEmpty {
-            _ = await Shell.admin(status.project + "/src/zapret.sh", ["start"])
+        if probe.needsPassword {
+            _ = await Shell.admin(Shell.script, ["start"])
         }
         let job = Shell.Job()
         deepJob = job

@@ -13,31 +13,34 @@ extension AppModel {
         let machine = withUnsafeBytes(of: &arch.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         func state(_ s: Health.State) -> String {
             switch s {
-            case .ok(let d): "работает" + (d.map { " (\($0))" } ?? "")
-            case .fail: "НЕ работает"
-            case .checking: "проверяется"
-            case .unknown: "не проверялось"
+            case .ok(let d): L("работает") + (d.map { " (\($0))" } ?? "")
+            case .fail: L("НЕ работает")
+            case .checking: L("проверяется")
+            case .unknown: L("не проверялось")
             }
         }
         var lines = [
             "zapret \(status.version), macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(machine)",
-            "стратегия: \(status.strategy), сайты: \(status.scope), игры: \(status.game)",
-            "автопочинка: \(status.autofix), автообновление: \(status.autoupdate), VPN: \(status.vpn), IPv6: \(status.ipv6)",
-            "Telegram: \(status.telegramState.title)",
+            L("стратегия: \(status.strategy), сайты: \(status.scope), игры: \(status.game)"),
+            L(
+                "автопочинка: \(status.autofix ? L("вкл") : L("выкл")), автообновление: \(status.autoupdate ? L("вкл") : L("выкл")), VPN: \(status.vpn ? L("вкл") : L("выкл")), IPv6: \(status.ipv6 ? L("вкл") : L("выкл"))"
+            ),
+            L("Telegram: \(status.telegramState.title)"),
             "App: \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") · engine: \(status.engine) · pack: \(status.pack)",
-            "DNS для нейросетей: \(dns.isEmpty ? "выкл" : dns)",
+            L("DNS для нейросетей: \(dns.isEmpty ? L("выкл") : dns)"),
             "",
-            "YouTube Web: \(state(youtube)); Discord Gateway: \(state(discord)); UDP (STUN): \(state(voice))",
+            L("YouTube Web: \(state(youtube)); Discord Gateway: \(state(discord)); UDP (STUN): \(state(voice))"),
         ]
         if let run = check {
             lines.append("")
-            lines.append("подбор: без zapret \(run.baseline ?? "?"), лучшая: \(run.best ?? "нет")")
+            lines.append(L("подбор: без zapret \(run.baseline ?? "?"), лучшая: \(run.best ?? L("нет"))"))
             for r in run.results.prefix(12) {
-                lines.append("  \(r.ok ? "✓" : "✗") \(r.name)\(r.ok ? " \(speedText(r.kbps)), голос \(r.voice ? "✓" : "✗")" : "")")
+                let voice = r.voice ? L("голос ✓") : L("голос ✗")
+                lines.append("  \(r.ok ? "✓" : "✗") \(r.name)\(r.ok ? " \(speedText(r.kbps)), \(voice)" : "")")
             }
         }
         if let d = deep, d.finished {
-            lines.append("глубокий подбор: \(d.strategy ?? d.reason ?? d.error ?? "?")")
+            lines.append(L("глубокий подбор: \(d.strategy ?? d.reason ?? d.error ?? "?")"))
         }
         lines.append("")
         for s in diagnostics where !s.items.isEmpty {
@@ -81,8 +84,8 @@ extension AppModel {
     nonisolated static func journal() -> [String] {
         var out: [String] = []
         for (title, path, n) in [
-            ("журнал:", "/var/log/zapret-macos.log", 25), ("движок:", "/var/log/zapret-macos-nfqws.log", 10),
-            ("Telegram:", "/var/log/zapret-macos-telegram.log", 10),
+            (L("журнал:"), "/var/log/zapret-macos.log", 25), (L("движок:"), "/var/log/zapret-macos-nfqws.log", 10),
+            (L("Telegram:"), "/var/log/zapret-macos-telegram.log", 10),
         ] {
             let lines = withoutSites(JournalPage.tail(path)).suffix(n)
             if !lines.isEmpty { out += ["", title] + lines.map { "  " + $0 } }

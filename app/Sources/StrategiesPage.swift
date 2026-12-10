@@ -11,6 +11,8 @@ func speedText(_ kbps: Int) -> String {
 struct StrategiesPage: View {
     @Environment(AppModel.self) private var model
     @State private var search = ""
+    /// the lists the user folded away: with hundreds of strategies the needed one is easier to find
+    @State private var collapsed: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -21,6 +23,7 @@ struct StrategiesPage: View {
             AdaptiveCard()
             if let run = model.check { CheckCard(run: run, cancel: model.checkJob.map { job in { job.cancel() } }) }
             DeepCard()
+            CustomCard()
             HStack {
                 Text("Все стратегии").font(.system(size: 20, weight: .bold, design: .rounded))
                 Spacer()
@@ -28,8 +31,12 @@ struct StrategiesPage: View {
             }
             group("Windows", "Стратегии Windows-версии от Flowseal")
             group("macOS", "Свои: разбиение пакетов и фейки; и найденные глубоким подбором")
+            customGroup
         }
-        .task { await model.refreshStrategies() }
+        .task {
+            await model.refreshStrategies()
+            await model.refreshCustom()
+        }
     }
 
     private var autopick: some View {
@@ -71,20 +78,64 @@ struct StrategiesPage: View {
     }
 
     private func group(_ kind: String, _ subtitle: LocalizedStringKey) -> some View {
-        let items = model.strategies.filter { $0.kind == kind && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search)) }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                KindBadge(kind: kind); Text(subtitle).sectionTitle()
+        let items = model.strategies.filter {
+            $0.kind == kind && !isCustom($0.name) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search))
+        }
+        return section(kind, badge: kind, subtitle, count: items.count) {
+            ForEach(items) { s in
+                StrategyRow(strategy: s, result: model.check?.results.first { $0.name == s.name })
+                if s != items.last { Divider().padding(.leading, 12) }
             }
-            Card(padding: 6) {
-                VStack(spacing: 0) {
-                    ForEach(items) { s in
-                        StrategyRow(strategy: s, result: model.check?.results.first { $0.name == s.name })
-                        if s != items.last { Divider().padding(.leading, 12) }
-                    }
+        }
+    }
+
+    /// the user's own strategies, from the list the script keeps of them: the engine's list has them
+    /// too, and the page shows them apart, so a new one is never lost among the hundreds
+    private var customGroup: some View {
+        let items = model.custom.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+        return section("custom", badge: L("Свои"), "Добавленные вручную, из файла, ссылки или .bat", count: items.count) {
+            ForEach(items) { c in
+                StrategyRow(strategy: Strategy(name: c.name), result: model.check?.results.first { $0.name == c.name }, subtitle: c.options)
+                if c != items.last { Divider().padding(.leading, 12) }
+            }
+        }
+    }
+
+    private func isCustom(_ name: String) -> Bool { model.custom.contains { $0.name == name } }
+
+    /// a list under a folding header: the chevron and the number of strategies in it
+    private func section<Rows: View>(
+        _ key: String, badge: String, _ subtitle: LocalizedStringKey, count: Int, @ViewBuilder rows: () -> Rows
+    ) -> some View {
+        let open = search.isEmpty ? !collapsed.contains(key) : true
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(Theme.spring) {
+                    if collapsed.contains(key) { collapsed.remove(key) } else { collapsed.insert(key) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
+                    KindBadge(kind: badge)
+                    Text(subtitle).sectionTitle()
+                    Spacer(minLength: 8)
+                    Text("\(count)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!search.isEmpty)
+            .help(open ? "Свернуть список" : "Развернуть список")
+            if open {
+                Card(padding: 6) {
+                    VStack(spacing: 0) { rows() }
                 }
             }
         }
+        .animation(Theme.spring, value: open)
     }
 }
 
@@ -202,6 +253,8 @@ struct StrategyRow: View {
     @Environment(AppModel.self) private var model
     let strategy: Strategy
     let result: CheckResult?
+    /// the options of one of the user's own strategies, under its name
+    var subtitle: String? = nil
     @State private var hover = false
 
     var body: some View {
@@ -213,7 +266,12 @@ struct StrategyRow: View {
                 Image(systemName: current ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(current ? AnyShapeStyle(Theme.aurora) : AnyShapeStyle(.tertiary))
                     .font(.system(size: 16))
-                Text(strategy.title).font(.system(size: 13, weight: current ? .semibold : .regular))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(strategy.title).font(.system(size: 13, weight: current ? .semibold : .regular))
+                    if let subtitle {
+                        Text(subtitle).font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
                 Spacer()
                 if let r = result {
                     if r.ok {
@@ -243,6 +301,7 @@ struct CheckCard: View {
     /// while it runs: stops it, the strategy from before comes back
     var cancel: (() -> Void)?
     @State private var cancelling = false
+    @State private var report = false
 
     var body: some View {
         Card {
@@ -253,8 +312,13 @@ struct CheckCard: View {
                             Label("Подбор отменён — работает прежняя стратегия", systemImage: "xmark.circle")
                                 .foregroundStyle(.secondary)
                         } else if let best = run.best {
-                            Label("Включена \(Strategy(name: best).title)", systemImage: "checkmark.seal.fill")
-                                .foregroundStyle(Theme.ok)
+                            if run.partial {
+                                Label("Включена \(Strategy(name: best).title) — открывает не всё", systemImage: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(Theme.warn)
+                            } else {
+                                Label("Включена \(Strategy(name: best).title)", systemImage: "checkmark.seal.fill")
+                                    .foregroundStyle(Theme.ok)
+                            }
                         } else {
                             Label(run.error ?? L("Не получилось"), systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(Theme.bad)
@@ -265,6 +329,11 @@ struct CheckCard: View {
                     }
                     Spacer()
                     if let b = run.baseline { Text("без zapret: \(b)").font(.system(size: 12)).foregroundStyle(.secondary) }
+                    if run.finished {
+                        Button("Отчёт") { report = true }
+                            .buttonStyle(PillButtonStyle(tint: .gray, size: .small))
+                            .help("Что проверено и как — для себя и для Issue")
+                    }
                     if !run.finished, let cancel {
                         Button(cancelling ? "Отменяю…" : "Отменить") {
                             cancelling = true
@@ -291,8 +360,28 @@ struct CheckCard: View {
                             Text(speedText(r.kbps)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).frame(
                                 width: 74, alignment: .trailing)
                             Image(systemName: r.voice ? "waveform" : "waveform.slash").foregroundStyle(r.voice ? Theme.ok : Color.secondary)
+                                .help(r.voice ? "Голос в Discord работает" : "Голос в Discord не работает")
+                            // a provider may cut one TLS version only: the same page with 1.2 forced
+                            Text("TLS 1.2").font(.system(size: 9, weight: .semibold, design: .rounded))
+                                .foregroundStyle(r.tls12 ? Theme.ok : Color.secondary)
+                                .opacity(r.tls12 ? 1 : 0.45)
                         }
                         .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+                }
+                // a part of the sites opens with these: the search found nothing that opens all of them
+                let partial = run.results.filter(\.partial).sorted { $0.kbps > $1.kbps }
+                if run.partial, !partial.isEmpty {
+                    Divider()
+                    Text("Открывают часть сайтов").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    ForEach(partial.prefix(5)) { r in
+                        HStack(spacing: 8) {
+                            Text(Strategy(name: r.name).title).font(.system(size: 12)).foregroundStyle(.secondary)
+                                .frame(width: 190, alignment: .leading)
+                            Text(r.voice ? "голос ✓" : "голос ✗").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Spacer()
+                            if r.kbps > 0 { Text(speedText(r.kbps)).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary) }
+                        }
                     }
                 }
             }
@@ -300,5 +389,56 @@ struct CheckCard: View {
         }
         // a new search: the button is fresh again
         .onChange(of: run.finished) { _, finished in if !finished { cancelling = false } }
+        .sheet(isPresented: $report) { CheckReportSheet() }
+    }
+}
+
+/// The report of the last search: what was tried, what opened, the line without zapret — and the runs
+/// before it. The script keeps it under check/, so the app only shows it
+struct CheckReportSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var loading = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                IconTile(
+                    symbol: "doc.text.magnifyingglass",
+                    gradient: LinearGradient(colors: [Color.indigo.opacity(0.8), .indigo], startPoint: .top, endPoint: .bottom), size: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Отчёт проверки").font(.system(size: 22, weight: .heavy, design: .rounded))
+                    Text("Пригодится, чтобы понять, что мешает, и в Issue на GitHub.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+            }
+            ZStack {
+                TextEditor(text: $text)
+                    .font(.system(size: 11, design: .monospaced))
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .glassCard()
+                if loading { ProgressView().controlSize(.small) }
+            }
+            .frame(height: 320)
+            HStack {
+                Button("Скопировать") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    model.show(L("Отчёт скопирован"))
+                }
+                .buttonStyle(PillButtonStyle(tint: .gray)).disabled(loading)
+                Spacer()
+                Button("Готово") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(26)
+        .frame(width: 640)
+        .task {
+            await model.loadCheckReport()
+            text = model.checkReport ?? L("Отчётов пока нет")
+            loading = false
+        }
     }
 }

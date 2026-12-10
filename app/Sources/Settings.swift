@@ -55,6 +55,15 @@ struct SettingsPage: View {
                     toggle(s.packOn) { v in Task { await model.setPacks(v) } }
                 }
             }
+            SettingsGroup(title: "Сеть") {
+                SettingsRow(
+                    symbol: "network.badge.shield.half.filled", tint: Theme.warn, title: "Работать при включённом VPN",
+                    text: "Для VPN, который пускает российские сайты напрямую: остальное идёт через тоннель, а zapret обходит замедление",
+                    last: true
+                ) {
+                    toggle(s.vpnKeep) { v in Task { await model.setVPNKeep(v) } }
+                }
+            }
             SettingsGroup(title: "Сервисы") {
                 SettingsRow(
                     symbol: "paperplane.fill", tint: Theme.telegram, title: "Прокси для Telegram",
@@ -179,7 +188,44 @@ struct SettingsPage: View {
     }
 
     private func toggle(_ value: Bool, _ set: @escaping (Bool) -> Void) -> some View {
-        Toggle("", isOn: Binding(get: { value }, set: set)).labelsHidden().toggleStyle(.switch).tint(Theme.glow)
+        SettingSwitch(value: value, set: set)
+    }
+}
+
+/// A switch that flips as soon as it is clicked and waits for the script in the new position: a switch
+/// that snaps back until the command answers looks broken. A command that failed (or a password dialog
+/// that was cancelled) puts the switch back to what the script says
+struct SettingSwitch: View {
+    let value: Bool
+    let set: (Bool) -> Void
+    @State private var on: Bool
+
+    init(value: Bool, set: @escaping (Bool) -> Void) {
+        self.value = value
+        self.set = set
+        _on = State(initialValue: value)
+    }
+
+    var body: some View {
+        Toggle(
+            "",
+            isOn: Binding(
+                get: { on },
+                set: { v in
+                    guard v != on else { return }
+                    on = v
+                    set(v)
+                })
+        )
+        .labelsHidden().toggleStyle(.switch).tint(Theme.glow)
+        .onAppear { on = value }
+        .onChange(of: value) { _, v in on = v }
+        .task(id: on) {
+            // nothing changed the switch in the script: put it back where the script has it
+            guard on != value else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled, on != value { on = value }
+        }
     }
 }
 

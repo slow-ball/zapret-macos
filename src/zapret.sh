@@ -51,7 +51,14 @@ SITES=$RT/site-strategies             # site<TAB>strategy, filled by learn and d
 CURRENT=$RT/current                   # the strategy that runs
 SITES_TESTED=$RT/site-tested          # sites learn has already looked at
 WORKED=$RT/check-worked               # strategies that passed the last check, the best first
+USTRATS=$RT/strategies-user.conf      # the user's own strategies (custom): name|options, checked on add
+CHECK_DIR=$RT/check                   # the report of the last search and the history of the last fifty
+HOSTS_FILE=/etc/hosts                 # an address of a site a provider's dead cache doesn't give (hosts)
+HOSTS_BAK=/etc/hosts.zapret-backup    # the file as it was before zapret touched it
+HOSTS_OPEN='# zapret-macos'           # the marks of zapret's block in it
+HOSTS_CLOSE='# /zapret-macos'
 LOG=/var/log/zapret-macos.log
+NQ_LOG=/var/log/zapret-macos-nfqws.log   # what the engine's service says (run.sh): starts, failures
 
 if [ "$SRC" = "$RT" ]; then
 	PROJECT=$(cat "$RT/project" 2>/dev/null)
@@ -114,6 +121,10 @@ log()  { echo "$(date '+%F %T') $*" >> "$LOG"; }
 . "$SRC/lib/dns.sh"
 # shellcheck source=lib/pack.sh
 . "$SRC/lib/pack.sh"
+# shellcheck source=lib/custom.sh
+. "$SRC/lib/custom.sh"
+# shellcheck source=lib/hosts.sh
+. "$SRC/lib/hosts.sh"
 # shellcheck source=lib/service.sh
 . "$SRC/lib/service.sh"
 # shellcheck source=lib/app.sh
@@ -145,7 +156,7 @@ UI=${ZAPRET_LANG:-$(ui_lang)}
 # what the user does wins over the background search of smart mode: it stops first and puts back
 # the running strategy, then the command goes on (as root: need_root comes back here through sudo)
 case "$1" in
-	start | stop | check | learn | scope | site | sites-check | deep | game | video | update | repair | reset | pack | uninstall | install | sync)
+	start | stop | check | learn | scope | site | sites-check | deep | game | video | update | repair | reset | pack | uninstall | install | sync | custom | hosts)
 		[ "$(id -u)" = 0 ] && learn_bg_stop ;;
 	found) [ "$2" = clear ] && [ "$(id -u)" = 0 ] && learn_bg_stop ;;
 esac
@@ -176,6 +187,9 @@ case "$1" in
 	video)      shift; cmd_video "$@" ;;
 	learn)      shift; cmd_learn "$@" ;;
 	ladder)     shift; cmd_ladder "$@" ;;
+	custom)     shift; cmd_custom "$@" ;;
+	hosts)      shift; cmd_hosts "$@" ;;
+	vpn)        shift; cmd_vpn "$@" ;;
 	warmup)     need_root warmup; ladder_warmup ;;
 	update)     shift; cmd_update "$@" ;;
 	repair)     shift; cmd_repair "$@" ;;

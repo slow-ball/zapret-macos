@@ -49,10 +49,10 @@ python3 -I "$ROOT/build/l10n.py" "$WIDGET/Contents/Resources"
 PAYLOAD="$APP/Contents/Resources/project"
 mkdir -p "$PAYLOAD"
 if git -C "$ROOT" rev-parse >/dev/null 2>&1; then
-	git -C "$ROOT" ls-files -z --cached --others --exclude-standard -- zapret.command LICENSE README.md README.en.md CHANGELOG.md CHANGELOG.en.md src lists build |
+	git -C "$ROOT" ls-files -z --cached --others --exclude-standard -- zapret.command LICENSE README.md README.en.md CHANGELOG.md CHANGELOG.en.md docs src lists build |
 		(cd "$ROOT" && xargs -0 tar -cf -) | tar -xf - -C "$PAYLOAD"
 else
-	rsync -a "$ROOT/zapret.command" "$ROOT/LICENSE" "$ROOT/README.md" "$ROOT/README.en.md" "$ROOT/CHANGELOG.md" "$ROOT/CHANGELOG.en.md" \
+	rsync -a "$ROOT/zapret.command" "$ROOT/LICENSE" "$ROOT/README.md" "$ROOT/README.en.md" "$ROOT/CHANGELOG.md" "$ROOT/CHANGELOG.en.md" "$ROOT/docs" \
 		"$ROOT/src" "$ROOT/lists" "$ROOT/build" "$PAYLOAD/"
 fi
 

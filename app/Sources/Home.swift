@@ -62,8 +62,11 @@ struct HomePage: View {
                 Text(model.status.running ? "Работает" : "Выключен")
                     .font(.system(size: 44, weight: .heavy, design: .rounded))
                     .contentTransition(.interpolate)
-                if model.status.running, let s = model.current {
-                    StrategyChip(strategy: s) { page = .strategies }
+                if model.status.running {
+                    if let s = model.current {
+                        StrategyChip(strategy: s) { page = .strategies }
+                    }
+                    Text("Нажмите на кнопку, чтобы выключить").font(.system(size: 13)).foregroundStyle(.tertiary)
                 } else {
                     Text("Нажмите на кнопку, чтобы включить").font(.system(size: 15)).foregroundStyle(.secondary)
                 }
@@ -74,7 +77,7 @@ struct HomePage: View {
                 }
                 .padding(.top, 4)
                 if model.status.vpn {
-                    Label("Включён VPN — трафик идёт через него", systemImage: "network.badge.shield.half.filled")
+                    Label(vpnText, systemImage: "network.badge.shield.half.filled")
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.warn).padding(.top, 2)
                 }
             }
@@ -82,6 +85,12 @@ struct HomePage: View {
         }
         .padding(.top, 8)
         .animation(Theme.spring, value: model.status.running)
+    }
+
+    private var vpnText: LocalizedStringKey {
+        model.status.vpnKeep
+            ? "Включён VPN — zapret работает с трафиком мимо тоннеля"
+            : "Включён VPN — трафик идёт через него"
     }
 
     private func updateBanner(_ v: String) -> some View {
@@ -136,14 +145,21 @@ struct HomePage: View {
         let s = model.status
         let state = s.telegramState
         var button: (LocalizedStringKey, () -> Void)?
+        var done: LocalizedStringKey?
         if state == .unreachable {
             button = ("Исправить", { Task { await model.restartTelegram() } })
-        } else if state != .connected {
+        } else if state == .connected {
+            done = "Подключено"
+        } else if state == .ready {
+            // the proxy is on: a green check, and the link for Telegram Desktop next to it
+            done = "Прокси включён"
+            button = ("Подключить Telegram", { Task { await model.connectTelegramFully() } })
+        } else {
             button = (s.telegramRunning ? "Подключить" : "Включить", { Task { await model.connectTelegramFully() } })
         }
         return ServiceCard(
             name: "Telegram", symbol: "paperplane.fill", tint: Theme.telegram, state: state.health,
-            detail: state.title, button: button, done: state == .connected ? "Подключено" : nil,
+            detail: state.title, button: button, done: done,
             busy: model.telegramBusy, tap: { telegramSheet = true })
     }
 }
@@ -174,12 +190,19 @@ struct ServiceCard: View {
                 Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if let button {
-                if busy {
-                    ProgressView().controlSize(.small).frame(height: 28)
-                } else {
-                    Button(button.0, action: button.1).buttonStyle(PillButtonStyle(tint: tint))
+            if busy {
+                ProgressView().controlSize(.small).frame(height: 28)
+            } else if let done, let button {
+                // done and still something to press: a green check, then a quiet link under it
+                VStack(alignment: .leading, spacing: 7) {
+                    DoneBadge(text: done)
+                    Button(button.0, action: button.1)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(tint)
                 }
+            } else if let button {
+                Button(button.0, action: button.1).buttonStyle(PillButtonStyle(tint: tint))
             } else if let done {
                 DoneBadge(text: done).frame(height: 28)
             }
@@ -404,42 +427,43 @@ struct DNSCard: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: "network").foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Провайдер DNS").font(.headline)
-                    Text("Провайдер видит домены запросов.")
-                        .font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                IconTile(
+                    symbol: "sparkles",
+                    gradient: LinearGradient(colors: [Color.purple.opacity(0.75), .purple], startPoint: .top, endPoint: .bottom), size: 40)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        Text("Провайдер DNS").font(.system(size: 15, weight: .semibold, design: .rounded))
+                        if !model.dns.isEmpty, model.dnsPending == nil { probe }
+                    }
+                    Text(hint).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                Menu {
-                    DNSChoices()
-                } label: {
-                    PillMenuLabel(text: DNSProvider(rawValue: model.dnsPending ?? model.dns)?.name ?? L("Выкл"))
+                Spacer(minLength: 12)
+                if model.dnsPending == nil {
+                    Menu {
+                        DNSChoices()
+                    } label: {
+                        PillMenuLabel(text: DNSProvider(rawValue: model.dns)?.name ?? L("Выкл"))
+                    }
+                    .plainMenu().disabled(model.busy)
                 }
-                .plainMenu().fixedSize().disabled(model.busy || model.dnsPending != nil)
-            }
-            if model.canRestoreDNS {
-                Button("Вернуть предыдущий DNS") { Task { await model.restoreDNS() } }
-                    .buttonStyle(PillButtonStyle(tint: .gray)).disabled(model.busy)
             }
             if model.dnsPending != nil {
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text("Подтвердите профиль в Системных настройках: двойной щелчок по нему → «Установить».")
-                        .font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: .purple))
-                }
-            } else if !model.dns.isEmpty {
-                HStack {
-                    StatusDot(state: model.dnsProbe)
-                    Text(model.dnsProbeTitle).font(.system(size: 12, weight: .semibold))
-                    Spacer()
-                    Button("Проверить DNS") { Task { await model.testDNS(retry: true) } }
-                        .buttonStyle(PillButtonStyle(tint: .gray))
-                        .disabled(model.dnsProbe == .checking)
+                pending
+            } else if !model.dns.isEmpty || model.canRestoreDNS {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    if !model.dns.isEmpty {
+                        Button("Проверить DNS") { Task { await model.testDNS(retry: true) } }
+                            .buttonStyle(PillButtonStyle(tint: .gray, size: .small))
+                            .disabled(model.dnsProbe == .checking || model.busy)
+                    }
+                    if model.canRestoreDNS {
+                        Button("Вернуть предыдущий DNS") { Task { await model.restoreDNS() } }
+                            .buttonStyle(PillButtonStyle(tint: .gray, size: .small))
+                            .disabled(model.busy)
+                    }
                 }
             }
         }
@@ -451,6 +475,46 @@ struct DNSCard: View {
         .task {
             await model.refreshDNS()
             await model.testDNS()
+        }
+    }
+
+    /// right next to the name of the provider: whether the resolver answers, not at the other corner
+    private var probe: some View {
+        HStack(spacing: 5) {
+            if model.dnsProbe == .checking {
+                ProgressView().controlSize(.mini)
+            } else {
+                Circle().fill(color).frame(width: 6, height: 6)
+            }
+            Text(model.dnsProbeTitle).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+        }
+        .transition(.opacity)
+    }
+
+    private var color: Color {
+        switch model.dnsProbe {
+        case .ok: Theme.ok
+        case .fail: Theme.bad
+        default: .secondary
+        }
+    }
+
+    private var hint: LocalizedStringKey {
+        if model.dnsPending != nil {
+            return "Подтвердите профиль в Системных настройках: двойной щелчок по нему → «Установить»."
+        }
+        return model.dns.isEmpty
+            ? "Выключен: запросы идут через DNS провайдера."
+            : "Провайдер видит домены запросов."
+    }
+
+    private var pending: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text("Ждём подтверждения профиля — это в Системных настройках.")
+                .font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: .purple, size: .small))
         }
     }
 }

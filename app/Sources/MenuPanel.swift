@@ -35,6 +35,9 @@ struct MenuPanel: View {
             model.startPolling()
             Task { await model.checkHealth() }
             Task { await model.refreshDNS() }
+            // the list of strategies too: the panel shows the running one by name, and the list may
+            // not be loaded yet when the panel opens for the first time
+            Task { await model.refreshStrategies() }
         }
         .onDisappear { model.stopPolling() }
         .task { await model.refreshStrategies() }
@@ -170,6 +173,22 @@ struct MenuPanel: View {
                     .frame(width: 24, height: 24)
                     .accessibilityLabel("Подключено")
                     .help("Подключено")
+            } else if model.status.telegramState == .ready {
+                // the proxy is on: a green check, as before, and the way to hand its link to Telegram
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.ok)
+                        .frame(width: 20, height: 24)
+                        .accessibilityLabel("Прокси работает")
+                        .help("Прокси работает")
+                    Button("Подключить") {
+                        Task { await model.connectTelegramFully() }
+                    }
+                    .buttonStyle(PillButtonStyle(tint: Theme.telegram, size: .small))
+                    .fixedSize()
+                    .help("Добавляет прокси в Telegram Desktop")
+                }
             } else {
                 Button(model.status.telegramRunning ? "Подключить" : "Включить") {
                     Task { await model.connectTelegramFully() }

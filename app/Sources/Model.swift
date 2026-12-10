@@ -42,7 +42,12 @@ final class AppModel {
     var loginItem = SMAppService.mainApp.status == .enabled
 
     var installed: Bool { Shell.installed }
-    var current: Strategy? { strategies.first { $0.name == status.strategy } }
+    /// the running strategy. from the list when it is loaded; from the status alone otherwise: the
+    /// menu bar panel and the hero must not show a dash while the list is on its way
+    var current: Strategy? {
+        guard !status.strategy.isEmpty else { return nil }
+        return strategies.first { $0.name == status.strategy } ?? Strategy(name: status.strategy)
+    }
     /// an update is offered when either part of zapret is behind the release: the app bundle and the
     /// scripts of the project are replaced separately, and one of them may be newer than the other
     var updateAvailable: Bool {
@@ -73,6 +78,10 @@ final class AppModel {
     var mySites: [String] = []
     var myExclusions: [String] = []
     var listsChanged = false
+    /// the user's own strategies (custom): a name and one line of the engine's options
+    var custom: [CustomStrategy] = []
+    /// the report of the last strategy search, for the sheet of the check
+    var checkReport: String?
     /// site → why it doesn't open (sites-check of the script); empty until checked
     var siteReasons: [String: String] = [:]
     var sitesChecking = false
@@ -202,6 +211,7 @@ final class AppModel {
         await refreshStatus()
         await refreshStrategies()
         await refreshFound()
+        await refreshCustom()
         await checkHealth(force: true)
         await fetchRemoteVersion()
     }
@@ -278,8 +288,8 @@ final class AppModel {
         busy = true
         defer { busy = false }
         var r = await Shell.run(args, root: true)
-        if r.needsPassword, !status.project.isEmpty {
-            r = await Shell.admin(status.project + "/src/zapret.sh", args)
+        if r.needsPassword {
+            r = await Shell.admin(Shell.script, args)
         }
         await refreshStatus()
         if r.ok {
@@ -311,6 +321,8 @@ final class AppModel {
     func setAutostart(_ on: Bool) async { await privileged(["autostart", on ? "on" : "off"]) }
     func setAutofix(_ on: Bool) async { await privileged(["watchdog", on ? "on" : "off"]) }
     func setAutoupdate(_ on: Bool) async { await privileged(["autoupdate", on ? "on" : "off"]) }
+    /// zapret works while a VPN is on: only a split-tunnel VPN, where Russian sites go direct, gains
+    func setVPNKeep(_ on: Bool) async { await privileged(["vpn", on ? "keep" : "auto"]) }
     /// fresh strategies without a release; turned on, the latest pack comes at once
     func setPacks(_ on: Bool) async {
         await privileged(["pack", on ? "on" : "off"])
@@ -382,8 +394,8 @@ final class AppModel {
         let job = Shell.Job()
         learnJob = job
         var r = await Shell.stream(["learn"], job: job) { _ in }
-        if r.needsPassword, !status.project.isEmpty {
-            r = await Shell.admin(status.project + "/src/zapret.sh", ["learn"])
+        if r.needsPassword {
+            r = await Shell.admin(Shell.script, ["learn"])
         }
         learnJob = nil
         if job.cancelled {

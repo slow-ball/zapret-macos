@@ -165,6 +165,8 @@ fi
 echo $V6 > /var/run/zapret-macos.nfqws-ipv6
 echo "${GAME:-off}" > /var/run/zapret-macos.nfqws-game
 touch /var/run/zapret-macos.nfqws-ready
+# every start is logged: diagnostics and repair see a service that starts over and over (crash_loop)
+echo "$(date '+%F %T') движок запущен: $IFACE, шлюз $GATEWAY" >&2
 
 # a new strategy: only utunws starts again, with the same network and pf rules
 reload()

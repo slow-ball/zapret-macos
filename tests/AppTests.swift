@@ -22,7 +22,9 @@ struct AppTests {
         status()
         strategies()
         events()
+        urls()
         diagnostics()
+        checks()
         changelog()
         report()
         print("app: \(passed) прошло, \(failed) не прошло")
@@ -32,12 +34,13 @@ struct AppTests {
     // status --json of the script
     static func status() {
         let full =
-            #"{"version":"1.1.0","previous":"1.0.0","installed":true,"running":true,"strategy":"nfqws general (ALT13)","engine":"nfqws","scope":"smart","game":"off","telegram":true,"telegramRunning":false,"telegramLink":"tg://x","flowsealTelegram":false,"autostart":true,"autofix":false,"autoupdate":true,"vpn":false,"ipv6":true,"found":3,"sites":1,"project":"/p"}"#
+            #"{"version":"1.1.0","previous":"1.0.0","installed":true,"running":true,"strategy":"nfqws general (ALT13)","engine":"nfqws","scope":"smart","game":"off","telegram":true,"telegramRunning":false,"telegramLink":"tg://x","flowsealTelegram":false,"autostart":true,"autofix":false,"autoupdate":true,"vpn":true,"vpnKeep":true,"ipv6":true,"found":3,"sites":1,"project":"/p"}"#
         let s = try? JSONDecoder().decode(Status.self, from: Data(full.utf8))
         eq("статус: версия", s?.version, "1.1.0")
         eq("статус: предыдущая", s?.previous, "1.0.0")
         eq("статус: режим", s?.scope, "smart")
         eq("статус: найдено", s?.found, 3)
+        eq("статус: VPN не уступает", s?.vpnKeep, true)
         // the root copy of the script may be older than the app: missing keys keep their defaults
         let old = try? JSONDecoder().decode(Status.self, from: Data(#"{"version":"2.2.1","running":true}"#.utf8))
         eq("старый скрипт: версия", old?.version, "2.2.1")
@@ -87,20 +90,26 @@ struct AppTests {
         var run = CheckRun()
         for line in [
             #"{"event":"start","total":"37"}"#, #"{"event":"base","pass":"1/4","voice":"0"}"#,
-            #"{"event":"result","name":"nfqws general","ok":"1","pass":"4/4","kbps":"6950","voice":"1"}"#,
+            #"{"event":"result","name":"nfqws general","ok":"1","pass":"4/4","kbps":"6950","voice":"1","tls12":"1"}"#,
             #"{"event":"result","name":"macos","ok":"0","pass":"0/4"}"#,
-            #"{"event":"finish","best":"nfqws general","kbps":"6950","voice":"1"}"#,
+            #"{"event":"result","name":"macos (ALT2)","ok":"0","partial":"1","pass":"3/4","kbps":"120"}"#,
+            #"{"event":"finish","best":"nfqws general","kbps":"6950","voice":"1","tls12":"1"}"#,
         ] {
             if let e = scriptEvent(line) { run.apply(e) }
         }
         eq("подбор: всего", run.total, 37)
         eq("подбор: без zapret", run.baseline, "1/4")
-        eq("подбор: результатов", run.results.count, 2)
+        eq("подбор: результатов", run.results.count, 3)
         eq("подбор: скорость", run.results.first?.kbps, 6950)
         eq("подбор: голос", run.results.first?.voice, true)
+        eq("подбор: TLS 1.2", run.results.first?.tls12, true)
         eq("подбор: неудачная", run.results.last?.ok, false)
         eq("подбор: лучшая", run.best, "nfqws general")
         eq("подбор: без ошибки", run.error, nil)
+        eq("подбор: частичная", run.results.last?.partial, true)
+        var partly = CheckRun()
+        partly.apply(["event": "finish", "best": "macos (ALT2)", "partial": "1"])
+        check("подбор: лучшая открывает не всё", partly.best != nil && partly.partial)
         var none = CheckRun()
         none.apply(["event": "finish", "best": ""])
         check("подбор: ничего не нашлось — ошибка", none.best == nil && none.error != nil)
@@ -146,7 +155,51 @@ struct AppTests {
         eq("@fix без пункта не ломает разбор", DiagSection.parse("zapret\n  @fix start").first?.items.count, 0)
     }
 
-    // What's New
+    // the checks start with a capital, the journal is read by days
+    static func checks() {
+        eq("проверка: строчная буква", sentenceCapitalized("проверка сети"), "Проверка сети")
+        eq("проверка: уже с большой", sentenceCapitalized("DNS отвечает"), "DNS отвечает")
+        eq("проверка: цифра в начале", sentenceCapitalized("1 правило файрвола"), "1 правило файрвола")
+        eq("проверка: пустая строка", sentenceCapitalized(""), "")
+
+        let line = JournalPage.split("2026-12-09 14:11:03 start nfqws general")
+        eq("журнал: время строки", line.time, "14:11:03")
+        eq("журнал: текст строки", line.text, "start nfqws general")
+        let plain = JournalPage.split("просто строка")
+        eq("журнал: строке без времени нечего показывать", plain.time, "")
+        eq("журнал: строка без времени целиком", plain.text, "просто строка")
+
+        let days = JournalPage.days([
+            "2026-12-09 10:00:01 старт", "2026-12-09 09:00:01 смена стратегии", "2026-12-08 23:59:59 стоп", "без времени",
+        ])
+        eq("журнал: дней", days.count, 3)
+        eq("журнал: порядок дней", days.map(\.date), ["2026-12-09", "2026-12-08", ""])
+        eq("журнал: строк в первом дне", days.first?.lines.count, 2)
+        eq("журнал: день без даты", JournalPage.dayTitle(""), L("Без даты"))
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        eq("журнал: сегодня", JournalPage.dayTitle(formatter.string(from: Date())), L("Сегодня"))
+        eq(
+            "журнал: вчера",
+            JournalPage.dayTitle(formatter.string(from: Calendar.current.date(byAdding: .day, value: -1, to: Date())!)), L("Вчера"))
+    }
+
+    // zapret:// actions: the host names the action, the query carries its arguments
+    static func urls() {
+        let c = URLCommand.parse(URL(string: "zapret://check")!)
+        eq("ссылка: действие", c?.action ?? "", "check")
+        check("ссылка: без аргументов", c?.query.isEmpty == true)
+        let p = URLCommand.parse(URL(string: "zapret://page?page=diagnostics")!)
+        eq("ссылка: страница", p?.query["page"] ?? "", "diagnostics")
+        let s = URLCommand.parse(URL(string: "zapret://site?site=https://example.com/x")!)
+        eq("ссылка: сайт", s?.query["site"] ?? "", "https://example.com/x")
+        let v = URLCommand.parse(URL(string: "zapret://vpn?mode=keep")!)
+        eq("ссылка: VPN", v?.query["mode"] ?? "", "keep")
+        check("ссылка: чужая схема — не наша", URLCommand.parse(URL(string: "https://example.com")!) == nil)
+        check("ссылка: без хоста — не наша", URLCommand.parse(URL(string: "zapret://")!) == nil)
+    }
+
+    // what's new
     static func changelog() {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("zapret-changelog-\(UUID().uuidString).md")
         defer { try? FileManager.default.removeItem(at: file) }

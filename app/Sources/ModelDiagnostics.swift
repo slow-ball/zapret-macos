@@ -7,8 +7,8 @@ extension AppModel {
         diagRunning = true
         diagError = nil
         var r = await Shell.run(["diag", "--tags"], root: true)
-        if r.needsPassword, !status.project.isEmpty {
-            r = await Shell.admin(status.project + "/src/zapret.sh", ["diag", "--tags"])
+        if r.needsPassword {
+            r = await Shell.admin(Shell.script, ["diag", "--tags"])
         }
         if r.out.isEmpty {
             diagError = r.err.isEmpty ? L("Диагностика не запустилась") : r.err
@@ -28,6 +28,10 @@ extension AppModel {
         case "proxy-settings": L("Настройки сети")
         case "monitor": L("Мониторинг системы")
         case "quit-flowseal": L("Закрыть TG WS Proxy")
+        case "repair": L("Починить")
+        case "hosts": L("Прописать адреса")
+        case "proxy-off": L("Выключить прокси")
+        case "vpn": L("Настройки")
         case "chrome-dns", "chrome-quic": L("Открыть в Chrome")
         case "relay": L("Настройки iCloud")
         default: L("Исправить")
@@ -48,6 +52,16 @@ extension AppModel {
         case "telegram": await privileged(["telegram", "restart"], success: L("Прокси для Telegram перезапущен"))
         case "dns": await privileged(["dns"], success: L("DNS изменён"))
         case "smart": await privileged(["scope", "smart"], success: L("Включён умный режим"))
+        // the engine doesn't see the traffic, starts over and over, the port of the proxy is taken:
+        // the script puts the parts back and says what it fixed
+        case "repair": await privileged(["repair", "--json"], success: L("zapret починен"))
+        // a provider's dead cache: the address of the site comes from DoH and goes into /etc/hosts
+        case "hosts": await privileged(["hosts", "fix"], success: L("hosts проверен"))
+        case "proxy-off": await privileged(["repair", "--proxy", "--json"], success: L("Мёртвый прокси выключен"))
+        case "vpn":
+            openMainWindow?()
+            NotificationCenter.default.post(name: .openPage, object: Page.settings.rawValue)
+            return
         case "proxy-settings": ws.open(URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension")!); return
         case "monitor":
             if let app = ws.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") {

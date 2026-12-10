@@ -1,5 +1,39 @@
 # Changes
 
+## 1.0.5
+
+- **The diagnostics see whether the interception works.** A line of its own: `tcpdump` counts packets
+  with data on utun50 during a request. If the pf rules did not load, it shows at once instead of
+  “no strategy works”.
+- **The search is more precise.** The addresses of the test sites are pinned for the run (`--resolve`),
+  and every strategy shows the breakdown: HTTP, Discord voice and TLS 1.2 separately — some providers
+  cut only one TLS version.
+- **A check report** — a button in the app and `zapret.sh check --report`: what was tried, what opened,
+  the line without zapret and the runs before it.
+- **“Works partially”.** When no strategy opens everything, the best of those that open a part of the
+  sites is switched on.
+- **Broader repair.** It stops an orphaned engine, installs the engine again when it crashes in a loop,
+  frees the port of the Telegram proxy, turns off a dead system proxy by a button and flushes the DNS
+  cache after sleep and a macOS update.
+- **Your own strategies.** `zapret.sh custom` and a card in the app: a line of the engine's options
+  checked before saving, import of a file, a link and a Windows .bat (translated to the native options).
+- **Addresses in hosts.** `zapret.sh hosts fix` takes an address over DNS 1.1.1.1, checks that it serves
+  the site and writes it into /etc/hosts between its own marks — against a provider's dead cache.
+- **VPN.** The “Work while a VPN is on” setting (`zapret.sh vpn keep`) — for a split tunnel, when Russian
+  sites go direct.
+- **`zapret://` links** for Shortcuts: on, off, check, a site, a page.
+- **Fewer password and "file access" prompts.** The app runs the installed `zapret.sh` in
+  `/opt/zapret-macos` instead of the script in `~/Documents`, so macOS stops asking for access to
+  the folder on every action.
+- **The switches in Settings flip at once.** The switch used to snap back while the command was
+  running. It now stays in the new position, and if the command failed or the password window was
+  closed it returns and says what went wrong.
+- **The journal is grouped by days:** Today, Yesterday, then dates. Days fold, every line shows its
+  time.
+- **Strategy lists fold**, your own strategies are a group of their own. The menu bar shows the name
+  of the running strategy instead of a dash, and the DNS card keeps the provider, the check and the
+  buttons on one line.
+
 ## 1.0.4
 
 - Strategies of the Windows version start again: the fresh strategy pack was installed readable only by root

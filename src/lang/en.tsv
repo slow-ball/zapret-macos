@@ -9,7 +9,7 @@
   %s· подходит — дальше не ищу (все стратегии: check --all)%s	  %s· good enough — not looking further (all strategies: check --all)%s
 Ни одна стратегия не прошла все проверки.	No strategy passed all the checks.
   Можно создать Issue на GitHub и приложить этот вывод и вывод диагностики.	  You can open an issue on GitHub with this output and the diagnostics.
-Лучшая: %s%s%s (%s КБ/с, голос Discord %s)	Best: %s%s%s (%s KB/s, Discord voice %s)
+Лучшая: %s%s%s (%s КБ/с, голос Discord %s, TLS 1.2 %s)	Best: %s%s%s (%s KB/s, Discord voice %s, TLS 1.2 %s)
 Применить? [Y/n] 	Apply? [Y/n] 
 zapret не установлен. Запустить zapret.command	zapret isn't installed. Run zapret.command
 Включён VPN — его нужно выключить	A VPN is on — turn it off
@@ -282,3 +282,69 @@ watchdog: загрузки на зарубежные сайты зависают
 транспорт доступен	Transport available
 Последний ответ активной сессии Telegram · %s	Last reply on an active Telegram session · %s
 Не удалось восстановить zapret	Could not restore zapret
+проверка: %s, без zapret %s, голос Discord %s, TLS 1.2 %s\n	check: %s, without zapret %s, Discord voice %s, TLS 1.2 %s\n
+  %s %-34s %-5s %6s КБ/с  голос %s  TLS 1.2 %s\n	  %s %-34s %-5s %6s KB/s  voice %s  TLS 1.2 %s\n
+ни одна стратегия не прошла проверки\n	no strategy passed the checks\n
+лучшая из частичных: %s — открылось %s\n	best partial: %s — opened %s\n
+лучшая: %s — %s КБ/с, голос %s, TLS 1.2 %s\n	best: %s — %s KB/s, voice %s, TLS 1.2 %s\n
+Отчётов пока нет — запустить проверку	No reports yet — run a check
+Последние проверки	Recent checks
+  %s  %-34s %-5s %s КБ/с\n	  %s  %-34s %-5s %s KB/s\n
+включён VPN: проверка покажет VPN, а не провайдера	the VPN is on: the check will show the VPN, not the provider
+  открылось %s, голос Discord %s, TLS 1.2 %s	  opened %s, Discord voice %s, TLS 1.2 %s
+%-36s %s  %5s КБ/с  %s  %s	%-36s %s  %5s KB/s  %s  %s
+часть сайтов	some sites
+Лучшая из частичных: %s%s%s (%s, голос Discord %s) — открывает не всё	Best partial: %s%s%s (%s, Discord voice %s) — it doesn't open everything
+нет имени стратегии	no strategy name
+нет параметров стратегии	no strategy options
+стратегия «%s» уже есть	the strategy «%s» is already there
+имя «%s» не годится	the name «%s» is not suitable
+в параметрах есть недопустимое	the options hold something not allowed
+движок не принимает такую стратегию	the engine doesn't take such a strategy
+своя стратегия «%s» добавлена	your strategy «%s» was added
+своей стратегии «%s» нет	there is no strategy «%s» of yours
+своя стратегия «%s» убрана	your strategy «%s» was removed
+  Сайты, у которых она была, вернулись к основной	  The sites that had it are back on the main one
+Своих стратегий нет	You have no strategies of your own
+%sСвои стратегии%s	%sYour own strategies%s
+движок принимает стратегию	the engine takes the strategy
+нет файла или ссылки	no file or link
+не удалось скачать %s	couldn't download %s
+нет файла %s	there is no file %s
+в %s не нашлось стратегий	no strategies were found in %s
+импортировано стратегий: %s	strategies imported: %s
+порт %s занят другой программой — прокси не может слушать	another program holds port %s — the proxy can't listen on it
+движок видит трафик	the engine sees the traffic
+движок не видит трафик — перезапустить стратегию	the engine doesn't see the traffic — restart the strategy
+движок перезапускался %s раз за 10 минут — поставить его заново	the engine restarted %s times in 10 minutes — install it again
+включён VPN — zapret работает с трафиком мимо тоннеля	the VPN is on — zapret works with the traffic outside the tunnel
+В hosts адресов сайтов нет	There are no site addresses in hosts
+%sАдреса сайтов в hosts%s	%sSite addresses in hosts%s
+Не удалось записать /etc/hosts	Couldn't write /etc/hosts
+%s убран из hosts	%s was removed from hosts
+адреса сайтов прописаны в hosts	the site addresses are written into hosts
+Подмены адресов нет — hosts не нужен	There is no address substitution — hosts isn't needed
+DNS 1.1.1.1 не ответил на %s	DNS 1.1.1.1 didn't answer for %s
+Не похоже на адрес: %s	That doesn't look like an address: %s
+Это заглушка провайдера, а не адрес сайта: %s	That is the provider's stub, not the site's address: %s
+Адрес %s не отдаёт %s — не прописываю	The address %s doesn't serve %s — not writing it
+%s → %s в hosts	%s → %s in hosts
+  DNS провайдера: %s	  the provider's DNS: %s
+%s открывается с адреса из hosts	%s opens from the address in hosts
+адрес %s из hosts больше не отдаёт %s — убрать: hosts remove %s	the address %s in hosts no longer serves %s — remove it: hosts remove %s
+DNS провайдера подменяет %s — hosts fix	the provider's DNS substitutes %s — hosts fix
+%s: подмены нет	%s: no substitution
+осиротевший движок остановлен	the orphaned engine was stopped
+движок переустановлен	the engine was installed again
+движок нашёл сеть	the engine found the network
+мёртвый системный прокси выключен	the dead system proxy was turned off
+прокси на свободном порту	the proxy on a free port
+при включённом VPN zapret продолжает работать	zapret keeps working while the VPN is on
+при включённом VPN zapret уступает VPN	zapret stands aside while the VPN is on
+при включённом VPN: zapret работает	with a VPN on: zapret works
+при включённом VPN: zapret уступает VPN	with a VPN on: zapret stands aside
+vpn: keep или auto	vpn: keep or auto
+
+системный прокси 127.0.0.1:%s не отвечает — трафик идёт мимо zapret	the system proxy 127.0.0.1:%s doesn't answer — the traffic goes around zapret
+  %s· адресов сайтов в hosts: %s%s	  %s· site addresses in hosts: %s%s
+

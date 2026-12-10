@@ -4,6 +4,70 @@
 # with diag --tags: a fix for the line above, as a button in the app (see fixes in Model.swift)
 hint() { [ "$DIAG_TAGS" = 1 ] && echo "    @fix $1"; return 0; }
 
+# the engine's tunnel really carries the traffic of programs: tcpdump counts packets with data (PSH)
+# while a request goes as nobody through pf. rules that didn't load leave utun50 silent, and every
+# strategy then looks broken. true when tcpdump isn't there: nothing to tell
+intercept_alive()
+{
+	command -v tcpdump >/dev/null 2>&1 || return 0
+	local dump ok=1 i p
+	dump=$(mktemp)
+	tcpdump -i utun50 -n -q -l -c 4 'tcp[tcpflags] & tcp-push != 0' > "$dump" 2>/dev/null &
+	p=$!
+	sleep 0.3
+	sudo -u nobody curl -q --noproxy '*' -s -o /dev/null -m 6 https://www.youtube.com/ 2>/dev/null
+	for i in $(seq 20); do [ -s "$dump" ] && { ok=0; break; }; sleep 0.1; done
+	kill "$p" 2>/dev/null
+	wait "$p" 2>/dev/null
+	rm -f "$dump"
+	return $ok
+}
+
+# how many times the engine's service started in the last ten minutes (run.sh logs every start): a
+# service that starts over and over is killed right after (a broken engine file, a network that keeps
+# changing), and no strategy can work that way
+engine_starts()
+{
+	local since
+	since=$(date -v-10M '+%F %T' 2>/dev/null)
+	[ -n "$since" ] || { echo 0; return; }
+	awk -v s="$since" '$0 >= s && /движок запущен/ { n++ } END { print n + 0 }' "$NQ_LOG" 2>/dev/null
+}
+crash_loop() { [ "$(engine_starts)" -ge 4 ]; }
+
+# another program listens on the port of the Telegram proxy: ours can't (Flowseal's app takes 1443
+# too, and anything else may take it after a restart)
+telegram_port_foreign()
+{
+	telegram_on || return 1
+	local port pid
+	port=$(telegram_port)
+	while IFS= read -r pid; do
+		[ -n "$pid" ] || continue
+		ps -p "$pid" -o comm= 2>/dev/null | grep -q 'zapret-tg' || return 0
+	done < <(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null)
+	return 1
+}
+
+# the system proxy points at this Mac and nothing listens on that port: a leftover of a tool that was
+# removed, and every browser still asks it for pages. prints the port
+dead_proxy()
+{
+	local port
+	port=$(scutil --proxy 2>/dev/null | awk '
+		$1 == "HTTPEnable" { he = $3 } $1 == "HTTPProxy" { h = $3 } $1 == "HTTPPort" { hp = $3 }
+		$1 == "HTTPSEnable" { se = $3 } $1 == "HTTPSProxy" { s = $3 } $1 == "HTTPSPort" { sp = $3 }
+		$1 == "SOCKSEnable" { ke = $3 } $1 == "SOCKSProxy" { k = $3 } $1 == "SOCKSPort" { kp = $3 }
+		END {
+			if (he == 1 && (h == "127.0.0.1" || h == "::1") && hp != "") print hp
+			else if (se == 1 && (s == "127.0.0.1" || s == "::1") && sp != "") print sp
+			else if (ke == 1 && (k == "127.0.0.1" || k == "::1") && kp != "") print kp
+		}')
+	[ -n "$port" ] || return 1
+	nc -z 127.0.0.1 "$port" 2>/dev/null && return 1
+	echo "$port"
+}
+
 # a big upload to a site that isn't blocked, through the running engine (as nobody, like any app): the provider
 # freezes a connection to foreign hosting it can't name after its first ~16 KB — what a trick on every site does
 upload_ok()
@@ -40,6 +104,8 @@ cmd_diag()
 		[ -z "$reason" ] || say "    %s" "$reason"
 		if ! telegram_running; then
 			bad "прокси для Telegram не запущен — включить заново"; hint telegram
+		elif telegram_port_foreign; then
+			bad "порт %s занят другой программой — прокси не может слушать" "$(telegram_port)"; hint repair
 		elif tg_result=$(telegram_test 2>&1); then
 			ok "Telegram отвечает через прокси (127.0.0.1:%s)" "$(telegram_port)"
 		else
@@ -57,15 +123,30 @@ cmd_diag()
 	if pfctl -s info 2>/dev/null | grep -q 'Status: Enabled'; then ok "файрвол pf включён"; else bad "файрвол pf выключен — перезапустить стратегию"; hint restart; fi
 	if pfctl -a $NQ_ANCHOR -s rules 2>/dev/null | grep -q route-to; then
 		ok "трафик заворачивается в nfqws (utun50)"
+		# the rules are there — but do packets really come back through the tunnel?
+		if running && ! vpn_pause; then
+			if intercept_alive; then ok "движок видит трафик"; else bad "движок не видит трафик — перезапустить стратегию"; hint restart; fi
+		fi
 	elif running; then
 		bad "правила pf для nfqws не загружены — перезапустить стратегию"; hint restart
 	fi
+	if crash_loop; then bad "движок перезапускался %s раз за 10 минут — поставить его заново" "$(engine_starts)"; hint repair; fi
 	echo
 
 	say "%sСеть%s" "${B}" "${N}"
-	if vpn_active; then warn "включён VPN — пока он работает, zapret не участвует"; else ok "VPN не обнаружен"; fi
+	if vpn_active && vpn_keep; then
+		ok "включён VPN — zapret работает с трафиком мимо тоннеля"
+	elif vpn_active; then
+		warn "включён VPN — пока он работает, zapret не участвует"; hint vpn
+	else
+		ok "VPN не обнаружен"
+	fi
 	if scutil --proxy | grep -qE '(HTTP|HTTPS|SOCKS)Enable : 1'; then
-		warn "в системе настроен прокси — трафик может идти мимо zapret"; hint proxy-settings
+		if p=$(dead_proxy); then
+			warn "системный прокси 127.0.0.1:%s не отвечает — трафик идёт мимо zapret" "$p"; hint proxy-off
+		else
+			warn "в системе настроен прокси — трафик может идти мимо zapret"; hint proxy-settings
+		fi
 	else
 		ok "системный прокси не настроен"
 	fi
@@ -91,9 +172,11 @@ cmd_diag()
 	u=$(dig +short +time=2 +tries=1 www.youtube.com 2>/dev/null | grep -E '^[0-9.]+$' | tail -1)
 	case "$u" in
 		"") warn "DNS не ответил на www.youtube.com" ;;
-		0.0.0.0|127.*|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) bad "DNS подменяет YouTube (%s) — указать 1.1.1.1 / 8.8.8.8 в настройках сети" "$u"; hint dns ;;
+		0.0.0.0|127.*|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) bad "DNS подменяет YouTube (%s) — указать 1.1.1.1 / 8.8.8.8 в настройках сети" "$u"; hint hosts ;;
 		*) ok "DNS отвечает нормально (%s)" "$u" ;;
 	esac
+	# the addresses zapret itself put into /etc/hosts (hosts): the way around a provider's dead cache
+	if [ "$(hosts_count)" -gt 0 ]; then say "  %s· адресов сайтов в hosts: %s%s" "${D}" "$(hosts_count)" "${N}"; fi
 	echo
 
 	say "%sДоступность (как в браузере)%s" "${B}" "${N}"

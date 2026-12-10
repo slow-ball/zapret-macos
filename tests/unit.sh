@@ -532,5 +532,136 @@ check "Windows-версия обгоняет свою на равных" better 
 check "своя не обгоняет Windows-версию на равных" eval '! better "macos" 110 1 "nfqws general" 100 1'
 check "Windows-версия не обгоняет заметно быструю свою" eval '! better "nfqws general" 50 1 "macos" 100 1'
 
+# the report of a strategy search and the history of them
+check_dir_old=$CHECK_DIR
+CHECK_DIR=$TMP/check
+rows=$TMP/rows
+printf '✓\tnfqws general\t4/4\t2534\t1\t1\n✗\tmacos\t2/4\t0\t0\t0\n' > "$rows"
+check_save "2026-12-09 13:00:00" "1/4" "nfqws general" 2534 1 1 0 "$rows"
+check "отчёт: лучшая" has "$(cat "$CHECK_DIR/last.txt")" "nfqws general"
+check "отчёт: строка без zapret" has "$(cat "$CHECK_DIR/last.txt")" "1/4"
+check "история: строка" eq "$(cut -f3- "$CHECK_DIR/history.tsv")" "nfqws general	full	2534	1	1"
+check_save "2026-12-09 14:00:00" "1/4" "" 0 0 0 0 "$rows"
+check "история: без лучшей" eq "$(tail -1 "$CHECK_DIR/history.tsv" | cut -f3,4)" "-	"
+check "отчёт: ни одной" has "$(cat "$CHECK_DIR/last.txt")" "ни одна"
+check "отчёт по команде" has "$(cmd_check_report)" "Последние проверки"
+CHECK_DIR=$check_dir_old
+check "частичная: больше сайтов" partial_better 3/4 100 2/4 900
+check "частичная: заметно быстрее" partial_better 3/4 160 3/4 100
+check "частичная: чуть быстрее — нет" eval '! partial_better 3/4 120 3/4 100'
+check "частичная: меньше сайтов — нет" eval '! partial_better 2/4 900 3/4 10'
+
+# the servers of a check are pinned once
+dig() { echo 142.250.74.14; }
+pin_hosts
+check "проверка: адреса закреплены" eq "${#PIN[@]}" 8
+check "проверка: --resolve с именем" eq "${PIN[0]} ${PIN[1]}" "--resolve www.youtube.com:443:142.250.74.14"
+unset -f dig
+
+# the engine's tunnel: without tcpdump there is nothing to tell
+# shellcheck disable=SC2123  # PATH пуст нарочно: ищем tcpdump по нему
+intercept_fixture() ( PATH=/nonexistent; intercept_alive )
+check "перехват: без tcpdump не судим" intercept_fixture
+
+# a service that starts over and over
+nq_log_old=$NQ_LOG
+NQ_LOG=$TMP/nq.log
+now=$(date '+%F %T')
+: > "$NQ_LOG"
+for i in 1 2 3 4; do echo "$now движок запущен: en0, шлюз 192.168.1.1" >> "$NQ_LOG"; done
+check "цикл падений: четыре запуска" crash_loop
+check "цикл падений: счёт" eq "$(engine_starts)" 4
+echo "2020-01-01 00:00:00 движок запущен: en0, шлюз 1.1.1.1" >> "$NQ_LOG"
+check "цикл падений: старые не в счёт" eq "$(engine_starts)" 4
+: > "$NQ_LOG"
+check "цикл падений: пусто" eval '! crash_loop'
+NQ_LOG=$nq_log_old
+
+# a VPN: zapret stands aside unless the user keeps it on (a split-tunnel VPN)
+check "VPN: по умолчанию уступает" eval '! vpn_keep'
+vpn_fixture() (
+	vpn_active() { return 0; }
+	vpn_pause || return 1
+	touch "$RT/vpn-keep"
+	if vpn_pause; then rm -f "$RT/vpn-keep"; return 1; fi
+	rm -f "$RT/vpn-keep"
+	return 0
+)
+check "VPN: пауза только без keep" vpn_fixture
+touch "$RT/vpn-keep"
+check "статус: vpnKeep" eq "$(cmd_status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["vpnKeep"])')" True
+# the user's own strategies: checked before they are saved
+nfqws_dry_run() { :; }
+rm -f "$USTRATS"
+check "своя: строка допустима" custom_line_ok "--dpi-desync=multisplit --dpi-desync-split-pos=1"
+check "своя: профиль нельзя" eval '! custom_line_ok "--filter-tcp=443 --dpi-desync=fake"'
+check "своя: список нельзя" eval '! custom_line_ok "--hostlist=x.txt --dpi-desync=fake"'
+check "своя: без приёма нельзя" eval '! custom_line_ok "--filter-tcp=443"'
+custom_add "своя первая" "--dpi-desync=multisplit --dpi-desync-split-pos=2" >/dev/null
+check "своя: в общем списке" known_name "своя первая"
+check "своя: параметры" eq "$(strategy_opts "своя первая")" "--dpi-desync=multisplit --dpi-desync-split-pos=2"
+check "своя: занятое имя" eval '! custom_add "macos (ALT5)" "--dpi-desync=fake" >/dev/null'
+check "своя: адаптивную нельзя" eval '! custom_add "Адаптивная" "--dpi-desync=fake" >/dev/null'
+check "своя: JSON" eq "$(custom_list --json)" '[{"name":"своя первая","options":"--dpi-desync=multisplit --dpi-desync-split-pos=2"}]'
+custom_remove "своя первая" >/dev/null
+check "своя: убрана" eval '! known_name "своя первая"'
+cat > "$TMP/a.bat" <<'BAT'
+@echo off
+start "zapret" /min "%~dp0bin\winws.exe" --wf-tcp=80,443 --filter-tcp=80,443 --hostlist="%LISTS%list-general.txt" --dpi-desync=fake,multisplit --dpi-desync-split-pos=1 --dpi-desync-fooling=ts --dpi-desync-repeats=6 --dpi-desync-fake-tls="%BIN%tls_clienthello_www_google_com.bin" --new
+BAT
+o=$(bat_opts "$TMP/a.bat")
+check "bat: приём перенесён" has "$o" "--dpi-desync=fake,multisplit"
+check "bat: список выброшен" lacks "$o" "hostlist"
+check "bat: порты выброшены" lacks "$o" "wf-tcp"
+check "bat: путь фейка" has "$o" "--dpi-desync-fake-tls=@BASE@/bin/tls_clienthello_www_google_com.bin"
+cat > "$TMP/b.bat" <<'BAT'
+"%~dp0bin\winws2.exe" --wf-tcp-out=80,443 --filter-tcp=443 --hostlist="%LISTS%list-general.txt" --lua-init=@"%LUA%zapret-lib.lua" --lua-desync=multidisorder:pos=1:repeats=2 --out-range=-n6 --new
+BAT
+o=$(bat_opts "$TMP/b.bat")
+check "bat v2: операция" has "$o" "--dpi-desync=multidisorder"
+check "bat v2: поле" has "$o" "--dpi-desync-split-pos=1"
+check "bat v2: out-range" has "$o" "--dpi-desync-cutoff=n7"
+custom_import "$TMP/a.bat" >/dev/null
+check "импорт .bat: стратегия" known_name a
+rm -f "$USTRATS"
+printf 'name = "из toml"\noptions = "--dpi-desync=fake --dpi-desync-fooling=ts"\n' > "$TMP/c.toml"
+check "toml: имя" eq "$(toml_name "$TMP/c.toml")" "из toml"
+check "toml: параметры" eq "$(toml_opts "$TMP/c.toml")" "--dpi-desync=fake --dpi-desync-fooling=ts"
+custom_import "$TMP/c.toml" >/dev/null
+check "импорт toml: стратегия" eq "$(strategy_opts "из toml")" "--dpi-desync=fake --dpi-desync-fooling=ts"
+rm -f "$USTRATS"
+printf 'моя|--dpi-desync=multidisorder --dpi-desync-split-pos=1\n' > "$TMP/my.conf"
+custom_import "$TMP/my.conf" >/dev/null
+check "импорт свой: стратегия" eq "$(strategy_opts моя)" "--dpi-desync=multidisorder --dpi-desync-split-pos=1"
+rm -f "$USTRATS"
+unset -f nfqws_dry_run
+
+# hosts: the entries of zapret live between its marks, the rest of the file stays
+hosts_old=$HOSTS_FILE
+hosts_bak_old=$HOSTS_BAK
+HOSTS_FILE=$TMP/hosts
+HOSTS_BAK=$TMP/hosts.bak
+printf '127.0.0.1 localhost\n255.255.255.255 broadcasthost\n::1 localhost\n' > "$HOSTS_FILE"
+check "hosts: пусто" eq "$(hosts_count)" 0
+printf '1.2.3.4 www.youtube.com\n' | hosts_write
+check "hosts: запись" eq "$(hosts_ours)" "1.2.3.4 www.youtube.com"
+hosts_set 5.6.7.8 www.youtube.com
+check "hosts: замена" eq "$(hosts_ours)" "5.6.7.8 www.youtube.com"
+check "hosts: чужие строки целы" eq "$(grep -c . "$HOSTS_FILE")" 6
+check "hosts: резервная копия" eval '[ -s "$HOSTS_BAK" ]'
+hosts_drop www.youtube.com
+check "hosts: блок убран" eq "$(hosts_count)" 0
+check "hosts: чужие строки целы после" eq "$(grep -c . "$HOSTS_FILE")" 3
+curl() { case "$*" in *cloudflare-dns.com*) printf '{"Answer":[{"data":"142.250.74.14","type":1}]}\n' ;; *) echo 200 ;; esac; }
+check "hosts: адрес из DoH" eq "$(doh_ip www.youtube.com)" 142.250.74.14
+check "hosts: адрес отдаёт сайт" ip_serves 142.250.74.14 www.youtube.com
+unset -f curl
+HOSTS_FILE=$hosts_old
+HOSTS_BAK=$hosts_bak_old
+
+
+rm -f "$RT/vpn-keep"
+
+
 echo "unit: $passed прошло, $failed не прошло"
 [ $failed = 0 ]

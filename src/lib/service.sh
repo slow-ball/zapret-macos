@@ -380,7 +380,8 @@ watchdog_run()
 	telegram_repair
 	watchdog_on || return 0
 	running || return 0
-	vpn_active && return 0
+	# a full VPN leaves zapret nothing to do; with vpn keep the user said otherwise (a split-tunnel VPN)
+	vpn_pause && return 0
 	[ "$(stat -f %Su /dev/console)" = root ] && return 0
 	# check the real path: as the user, through pf and the running engine
 	if yt_answers https://www.youtube.com/ && yt_answers https://redirector.googlevideo.com/generate_204; then
@@ -432,16 +433,35 @@ yt_answers()
 
 os_build() { sw_vers -buildVersion 2>/dev/null; }
 
+# the system proxy points at this Mac and nothing listens there (dead_proxy): the leftover of a tool
+# that was removed, and every browser asks it for pages. the proxies of the active connection go off
+proxy_off()
+{
+	local dev svc
+	dead_proxy >/dev/null || return 1
+	dev=$(route -n get default 2>/dev/null | awk '/interface:/ { print $2; exit }')
+	[ -n "$dev" ] || return 1
+	svc=$(networksetup -listnetworkserviceorder | awk -v dev="$dev" '
+		/^\([0-9]+\) / { name = $0; sub(/^\([0-9]+\) /, "", name) }
+		index($0, "Device: " dev ")") { print name; exit }')
+	[ -n "$svc" ] || return 1
+	networksetup -setwebproxystate "$svc" off || return 1
+	networksetup -setsecurewebproxystate "$svc" off
+	networksetup -setsocksfirewallproxystate "$svc" off
+	return 0
+}
+
 # after a macOS update (or anything else that broke the setup): puts back the sudoers rule, the
 # services and the firewall rules, and starts zapret if it should run. the app calls it when the
-# system's build changed, the background job does too. --json: what was fixed, for the app
+# system's build changed, the background job does too. --json: what was fixed, for the app.
+# --proxy: turn off a dead local proxy the system still points at
 cmd_repair()
 {
 	need_root repair "$@"
 	installed || die "zapret не установлен. Запустить zapret.command"
 	local json=0 quiet=0 fixed=() a i f=/etc/sudoers.d/zapret-macos
-	local net=0 failed=0
-	for a in "$@"; do case "$a" in --json) json=1 ;; --quiet) quiet=1 ;; --net) net=1 ;; esac; done
+	local net=0 failed=0 proxy=0
+	for a in "$@"; do case "$a" in --json) json=1 ;; --quiet) quiet=1 ;; --net) net=1 ;; --proxy) proxy=1 ;; esac; done
 	if ! visudo -c -q -f "$f" >/dev/null 2>&1; then
 		install_sudoers
 		visudo -c -q -f "$f" && fixed+=("$(msg "правило sudo для приложения")") || failed=1
@@ -451,9 +471,27 @@ cmd_repair()
 		background_job
 		launchctl print system/$WD_LABEL >/dev/null 2>&1 && fixed+=("$(msg "фоновая проверка")") || failed=1
 	fi
+	# a stopped zapret that left its engine behind: its rules went with the service, the process holds utun
+	if [ -f "$RT/stopped" ] && { pgrep -qf -- "$RT/nfqws/run.sh" || pgrep -qx utunws; }; then
+		nfqws_stop
+		fixed+=("$(msg "осиротевший движок остановлен")")
+	fi
+	# the engine is killed right after the start (a file macOS broke, a strategy it rejects): a fresh copy
+	if crash_loop; then
+		log "repair: движок перезапускался $(engine_starts) раз за 10 минут, ставлю заново"
+		rm -f "$RT/nfqws/bin/VERSION"
+		if nfqws_install >/dev/null 2>&1 && [ -n "$(current)" ] && cmd_start >/dev/null 2>&1; then
+			fixed+=("$(msg "движок переустановлен")")
+		else
+			failed=1
+		fi
+	fi
 	# not when the user stopped it
 	if [ -n "$(current)" ] && [ ! -f "$RT/stopped" ] && autostart_on && ! running && ! waiting; then
 		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "zapret запущен")") || failed=1
+	elif waiting && ! vpn_active; then
+		# it waits for a network with a gateway (Wi-Fi came back, a VPN let the route go): ask it again
+		launchctl kill SIGUSR1 system/$NQ_LABEL >/dev/null 2>&1 && fixed+=("$(msg "движок нашёл сеть")") || failed=1
 	elif running && ! pfctl -a $NQ_ANCHOR -s rules 2>/dev/null | grep -q route-to; then
 		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "правила файрвола")") || failed=1
 	elif [ $net = 1 ] && running; then
@@ -461,7 +499,20 @@ cmd_repair()
 		rm -f "$NQ_READY"
 		launchctl kill SIGUSR1 system/$NQ_LABEL >/dev/null 2>&1 && nfqws_wait_ready && fixed+=("$(msg "движок для текущей сети")") || failed=1
 	fi
-	if telegram_on && ! telegram_running; then
+	# after sleep and a macOS update the cache of names may hold answers of another network
+	if [ $net = 1 ] || [ "$(os_build)" != "$(cat "$RT/os-build" 2>/dev/null)" ]; then
+		dscacheutil -flushcache 2>/dev/null
+		killall -HUP mDNSResponder 2>/dev/null
+		log "repair: кэш DNS очищен"
+	fi
+	if [ $proxy = 1 ] && proxy_off; then
+		fixed+=("$(msg "мёртвый системный прокси выключен")")
+	fi
+	# Flowseal's app or anything else took the port of the proxy: it moves to a free one
+	if telegram_on && telegram_port_foreign; then
+		cmd_telegram off >/dev/null 2>&1
+		cmd_telegram on >/dev/null 2>&1 && fixed+=("$(msg "прокси на свободном порту")") || failed=1
+	elif telegram_on && ! telegram_running; then
 		cmd_telegram on >/dev/null 2>&1 && fixed+=("$(msg "прокси для Telegram")") || failed=1
 	fi
 	if [ "$failed" = 0 ]; then os_build > "$RT/os-build" || failed=1; fi

@@ -36,6 +36,8 @@ struct Status: Decodable, Equatable {
     var autofix = false
     var autoupdate = false
     var vpn = false
+    /// zapret keeps working while a VPN is on (a split-tunnel VPN): vpn keep
+    var vpnKeep = false
     var ipv6 = false
     var found = 0
     var sites = 0
@@ -74,7 +76,7 @@ struct Status: Decodable, Equatable {
         installed = get(.installed, installed); running = get(.running, running)
         strategy = get(.strategy, strategy); engine = get(.engine, engine); scope = get(.scope, scope); game = get(.game, game)
         autostart = get(.autostart, autostart); autofix = get(.autofix, autofix); autoupdate = get(.autoupdate, autoupdate)
-        vpn = get(.vpn, vpn); ipv6 = get(.ipv6, ipv6); found = get(.found, found); sites = get(.sites, sites)
+        vpn = get(.vpn, vpn); vpnKeep = get(.vpnKeep, vpnKeep); ipv6 = get(.ipv6, ipv6); found = get(.found, found); sites = get(.sites, sites)
         project = get(.project, project); telegram = get(.telegram, telegram); telegramRunning = get(.telegramRunning, telegramRunning)
         telegramConnected = get(.telegramConnected, telegramConnected); telegramReachable = get(.telegramReachable, telegramReachable)
         telegramLink = get(.telegramLink, telegramLink); flowsealTelegram = get(.flowsealTelegram, flowsealTelegram)
@@ -83,7 +85,7 @@ struct Status: Decodable, Equatable {
     }
 
     private enum Keys: String, CodingKey {
-        case version, previous, installed, running, strategy, engine, scope, game, autostart, autofix, autoupdate, vpn, ipv6
+        case version, previous, installed, running, strategy, engine, scope, game, autostart, autofix, autoupdate, vpn, vpnKeep, ipv6
         case found, sites, project, telegram, telegramRunning, telegramConnected, telegramReachable, telegramLink, flowsealTelegram, pack, packOn, ladder,
             videoQuic, videoWindow
     }
@@ -168,6 +170,10 @@ struct CheckResult: Identifiable, Equatable {
     let ok: Bool
     let kbps: Int
     let voice: Bool
+    /// the same page with TLS 1.2 forced: some providers cut one TLS version only
+    var tls12 = false
+    /// a part of the test sites opens — better than nothing, and taken when nothing passes everything
+    var partial = false
     var id: String { name }
 }
 
@@ -176,6 +182,8 @@ struct CheckRun: Equatable {
     var results: [CheckResult] = []
     var baseline: String?
     var best: String?
+    /// the best one opens only a part of the sites: the search found nothing better
+    var partial = false
     var finished = false
     var error: String?
     /// the user stopped it: the strategy from before runs again
@@ -245,9 +253,11 @@ extension CheckRun {
             results.append(
                 CheckResult(
                     name: e["name"] ?? "", ok: e["ok"] == "1",
-                    kbps: Int(e["kbps"] ?? "") ?? 0, voice: e["voice"] == "1"))
+                    kbps: Int(e["kbps"] ?? "") ?? 0, voice: e["voice"] == "1",
+                    tls12: e["tls12"] == "1", partial: e["partial"] == "1"))
         case "finish":
             best = (e["best"] ?? "").isEmpty ? nil : e["best"]
+            partial = e["partial"] == "1"
             if best == nil { error = L("Ни одна стратегия не прошла все проверки") }
         case "error":
             error = e["message"]

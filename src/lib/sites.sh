@@ -100,7 +100,8 @@ cmd_learn()
 	for a in "$@"; do
 		case "$a" in --quiet) quiet=1 ;; --all) all=1 ;; --live-only) liveonly=1 ;; --no-restart) norestart=1 ;; *) domains+=("$a") ;; esac
 	done
-	vpn_active && { [ $quiet = 1 ] && return 1; die "Включён VPN — его нужно выключить."; }
+	# a full VPN leaves nothing to test; with vpn keep the user asked for this (a split-tunnel VPN)
+	vpn_pause && { [ $quiet = 1 ] && return 1; die "Включён VPN — его нужно выключить."; }
 	touch "$SITES" "$SITES_TESTED"
 	if [ ${#domains[@]} = 0 ]; then
 		while IFS= read -r d; do
@@ -342,7 +343,7 @@ cmd_deep()
 		die "Не похоже на адрес сайта: %s" "$1"
 	fi
 	installed || die "zapret не установлен. Запустить zapret.command"
-	vpn_active && { event error message "$(msg "Включён VPN — его нужно выключить")"; die "Включён VPN — его нужно выключить"; }
+	vpn_pause && { event error message "$(msg "Включён VPN — его нужно выключить")"; die "Включён VPN — его нужно выключить"; }
 	total=$(deep_candidates | wc -l | tr -d ' ')
 	event start site "$d" total "$total"
 	if site_ok "" "$d"; then

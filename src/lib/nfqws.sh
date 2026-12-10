@@ -419,16 +419,45 @@ set_autostart()
 	if [ "$1" = on ]; then launchctl enable system/$NQ_LABEL; else launchctl disable system/$NQ_LABEL; fi
 }
 
+# the addresses of the test sites, found once per check: a provider's DNS answers differently on every
+# request, and --resolve keeps every strategy on the same server — the strategies are compared, not
+# the servers. a name that doesn't resolve stays unpinned
+PIN=()
+pin_hosts()
+{
+	local u h ip
+	PIN=()
+	for u in $TESTS; do
+		h=${u#https://}
+		h=${h%%/*}
+		ip=$(dig +short +time=2 +tries=1 "$h" A 2>/dev/null | grep -E '^[0-9.]+$' | head -1)
+		[ -n "$ip" ] && PIN+=(--resolve "$h:443:$ip")
+	done
+	return 0
+}
+
+# the same page with TLS 1.2 forced: some providers let 1.3 through and cut 1.2, or the other way round.
+# $1: empty — as root (pf leaves root alone), "user" — as nobody, through pf and the engine
+tls12_ok()
+{
+	local run=() pin=() code
+	[ "$1" = user ] && run=(sudo -u nobody)
+	[ ${#PIN[@]} -gt 0 ] && pin=("${PIN[@]}")
+	code=$("${run[@]}" curl -q --noproxy '*' --tls-max 1.2 -s -o /dev/null -m 8 -w '%{http_code}' "${pin[@]}" https://www.youtube.com/)
+	[[ $code =~ ^[23][0-9][0-9]$ ]]
+}
+
 # tests the URLs and prints "passed/total youtube_bytes_per_sec".
 # $1: empty — directly as root (pf leaves root alone), "user" — as nobody, through pf and the running
 # engine. $2=1 stops at the first failure.
 probe()
 {
-	local url out code size speed pass=0 total=0 yt=0 run=()
+	local url out code size speed pass=0 total=0 yt=0 run=() pin=()
 	[ "$1" = user ] && run=(sudo -u nobody)
+	[ ${#PIN[@]} -gt 0 ] && pin=("${PIN[@]}")
 	for url in $TESTS; do
 		total=$((total + 1))
-		out=$("${run[@]}" curl -q --noproxy '*' -s -o /dev/null -m 8 -w "%{http_code} %{size_download} %{speed_download}" "$url")
+		out=$("${run[@]}" curl -q --noproxy '*' -s -o /dev/null -m 8 -w "%{http_code} %{size_download} %{speed_download}" "${pin[@]}" "$url")
 		read -r code size speed <<<"$out"
 		size=${size%.*}; speed=${speed%.*}
 		if ! [[ $code =~ ^[23][0-9][0-9]$ ]]; then [ "$2" = 1 ] && break; continue; fi
@@ -447,11 +476,12 @@ probe()
 # hang, one by one that took half a minute. only for the "without zapret" line. prints "passed/total"
 probe_base()
 {
-	local d url n=0 pass=0 code size
+	local d url n=0 pass=0 code size pin=()
+	[ ${#PIN[@]} -gt 0 ] && pin=("${PIN[@]}")
 	d=$(mktemp -d)
 	for url in $TESTS; do
 		n=$((n + 1))
-		curl -q --noproxy '*' -s -o /dev/null -m 5 -w "%{http_code} %{size_download} $url" "$url" > "$d/$n" &
+		curl -q --noproxy '*' -s -o /dev/null -m 5 -w "%{http_code} %{size_download} $url" "${pin[@]}" "$url" > "$d/$n" &
 	done
 	wait
 	for url in "$d"/*; do

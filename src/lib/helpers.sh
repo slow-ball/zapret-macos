@@ -40,11 +40,13 @@ notify()
 nq_tsv()        { if pack_active; then echo "$RT/pack/nfqws/strategies.tsv"; else echo "$NQ_STRATS"; fi; }
 windows_catalog() { cat "$(nq_tsv)"; }
 windows_names() { windows_catalog | awk -F'\t' '{ print "nfqws " $2 }'; }
-# lines of both files; no file or no lines is no error: these functions go into pipes
+# lines of all files; no file or no lines is no error: these functions go into pipes
 own_lines()
 {
 	grep -hvE '^\s*(#|$)' "$OWN_STRATS" 2>/dev/null
 	[ ! -f "$DSTRATS" ] || grep -hvE '^\s*(#|$)' "$DSTRATS"
+	# the user's own (custom): the same options of a trick, checked when they were added
+	[ ! -f "$USTRATS" ] || grep -hvE '^\s*(#|$)' "$USTRATS"
 	return 0
 }
 own_names()     { own_lines | cut -d'|' -f1; }
@@ -92,6 +94,11 @@ running()    { pgrep -qx utunws; }
 waiting()    { [ -f /var/run/zapret-macos.nfqws-waiting ] && pgrep -qf -- "$RT/nfqws/run.sh"; }
 current()    { head -1 "$CURRENT" 2>/dev/null; }
 vpn_active() { netstat -rn -f inet | grep -qE '^(0/1|default) +[^ ]+ +[^ ]+ +utun'; }
+# the user asked zapret to work while a VPN is on (vpn keep): a split-tunnel VPN keeps Russian sites
+# direct, and they are the ones zapret helps. otherwise a full VPN leaves zapret nothing to do
+vpn_keep()  { [ -f "$RT/vpn-keep" ]; }
+# a VPN takes the traffic and zapret stands aside: what the checks, the watchdog and the app look at
+vpn_pause() { vpn_active && ! vpn_keep; }
 autostart_on()  { ! launchctl print-disabled system 2>/dev/null | grep -qE "\"$NQ_LABEL\" => (true|disabled)"; }
 # autofix and autoupdate: the background job (launchd, every 5 minutes) checks them, it runs anyway
 watchdog_on()   { [ -f "$RT/autofix" ]; }
@@ -180,7 +187,7 @@ install_sudoers()
 		for c in zapret engine telegram; do
 			printf ' %s clear-log %s,' "$RT/zapret.sh" "$c"
 		done
-		for c in start stop check scope game video autostart watchdog autoupdate learn found diag telegram site sites-check dns deep repair update reset pack; do
+		for c in start stop check scope game video autostart watchdog autoupdate learn found diag telegram site sites-check dns deep repair update reset pack custom hosts vpn; do
 			printf ' %s %s, %s %s *,' "$RT/zapret.sh" $c "$RT/zapret.sh" $c
 		done | sed 's/,$//'
 		echo

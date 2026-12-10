@@ -9,8 +9,8 @@ extension AppModel {
         defer { sitesChecking = false }
         struct Row: Decodable { let site: String; let reason: String }
         var r = await Shell.run(["sites-check", "--json"], root: true)
-        if r.needsPassword, !status.project.isEmpty {
-            r = await Shell.admin(status.project + "/src/zapret.sh", ["sites-check", "--json"])
+        if r.needsPassword {
+            r = await Shell.admin(Shell.script, ["sites-check", "--json"])
         }
         let rows = (try? JSONDecoder().decode([Row].self, from: Data(r.out.utf8))) ?? []
         siteReasons = Dictionary(rows.map { ($0.site, $0.reason) }, uniquingKeysWith: { a, _ in a })
@@ -23,8 +23,8 @@ extension AppModel {
         siteResult = nil
         lastAction = Date()
         var r = await Shell.run(["site", address, "--json"], root: true)
-        if r.needsPassword, !status.project.isEmpty {
-            r = await Shell.admin(status.project + "/src/zapret.sh", ["site", address, "--json"])
+        if r.needsPassword {
+            r = await Shell.admin(Shell.script, ["site", address, "--json"])
         }
         siteResult =
             (try? JSONDecoder().decode(SiteResult.self, from: Data(r.out.utf8)))

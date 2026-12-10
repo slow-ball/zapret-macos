@@ -2,7 +2,20 @@ import AppKit
 import Carbon
 import UserNotifications
 
-/// zapret://toggle, zapret://start, zapret://stop, zapret://check — for the widget and anything else
+/// zapret://toggle, zapret://start, zapret://stop, zapret://check — for the widget, Shortcuts and
+/// anything else. The actions are listed in docs/shortcuts.md
+enum URLCommand {
+    /// zapret://check?site=…, zapret://page/… — the host names the action, the query its arguments
+    static func parse(_ url: URL) -> (action: String, query: [String: String])? {
+        guard url.scheme?.lowercased() == "zapret", let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        var query: [String: String] = [:]
+        for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+            if let v = item.value, !v.isEmpty { query[item.name] = v }
+        }
+        return (host, query)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     /// opened by the user, not by the login item at startup
     private var openedByUser = true
@@ -43,12 +56,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard let s = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: s) else { return }
         Task { @MainActor in
             let model = AppModel.shared
-            switch url.host {
+            guard let cmd = URLCommand.parse(url) else { return }
+            switch cmd.action {
             case "toggle": await model.toggle()
-            case "start": if !model.status.running { await model.toggle() }
-            case "stop": if model.status.running { await model.toggle() }
-            case "check": await model.runCheck()
-            case "open": model.openMainWindow?()
+            case "on", "start": if !model.status.running { await model.toggle() }
+            case "off", "stop": if model.status.running { await model.toggle() }
+            case "adaptive": await model.start(Strategy.adaptive)
+            case "check":
+                model.openMainWindow?()
+                await model.runCheck()
+            case "page", "open":
+                model.openMainWindow?()
+                let name = cmd.query["page"] ?? cmd.query["name"] ?? ""
+                if let page = Page(rawValue: name) { NotificationCenter.default.post(name: .openPage, object: page.rawValue) }
+            case "site":
+                if let s = cmd.query["site"] ?? cmd.query["url"] {
+                    model.openMainWindow?()
+                    NotificationCenter.default.post(name: .openPage, object: Page.sites.rawValue)
+                    await model.checkSite(s)
+                }
+            case "scope":
+                if let m = cmd.query["mode"], ["all", "smart", "lists"].contains(m) { await model.setScope(m) }
+            case "game":
+                if let m = cmd.query["mode"], ["off", "tcp", "udp", "all"].contains(m) { await model.setGame(m) }
+            case "vpn":
+                if let m = cmd.query["mode"] { await model.setVPNKeep(m == "keep") }
+            case "telegram": await model.connectTelegramFully()
+            case "update": await model.update()
             default: break
             }
         }

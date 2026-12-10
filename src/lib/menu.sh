@@ -23,8 +23,8 @@ cmd_status()
 			"$(jbool flowseal_tg_running)"
 		printf '"pack":%s,"packOn":%s,"ladder":%s,"videoQuic":%s,"videoWindow":%s,' "$(jstr "$(pack_active && pack_stamp)")" "$(jbool packs_on)" \
 			"$(count_entries "$LADDER_STATE")" "$(jbool video_quic)" "$(jbool video_window)"
-		printf '"autostart":%s,"autofix":%s,"autoupdate":%s,"vpn":%s,"ipv6":%s,"found":%s,"sites":%s,"project":%s}\n' \
-			"$(jbool autostart_on)" "$(jbool watchdog_on)" "$(jbool autoupdate_on)" "$(jbool vpn_active)" \
+		printf '"autostart":%s,"autofix":%s,"autoupdate":%s,"vpn":%s,"vpnKeep":%s,"ipv6":%s,"found":%s,"sites":%s,"project":%s}\n' \
+			"$(jbool autostart_on)" "$(jbool watchdog_on)" "$(jbool autoupdate_on)" "$(jbool vpn_active)" "$(jbool vpn_keep)" \
 			"$(jbool [ "$(cat /var/run/zapret-macos.nfqws-ipv6 2>/dev/null)" = 1 ])" \
 			"$(count_entries "$AUTO_LIST")" "$(count_entries "$SITES")" "$(jstr "$PROJECT")"
 		return
@@ -144,6 +144,7 @@ zapret-macos $VERSION
                                  find a strategy: the likely ones first, up to a good one
                                  (--all — check them all and take the fastest,
                                  --auto — apply without asking, --quick — only the Windows version's)
+  zapret.sh check --report       the report of the last search and the runs before it
   zapret.sh diag                 diagnostics
   zapret.sh dns                  use DNS 1.1.1.1 / 8.8.8.8 for the active connection
   zapret.sh dns webshift|dnsai|magicdns|malw|off|status|probe <provider>
@@ -161,6 +162,12 @@ zapret-macos $VERSION
   zapret.sh site <address>       a site doesn't open: why, its own strategy, a check
   zapret.sh sites-check          why your own and the found sites don't open — all at once
   zapret.sh deep [address]       deep search for a site (5–15 minutes), YouTube by default
+  zapret.sh custom [list|add|remove|check|import]
+                                 your own strategies: one line of the engine's options, checked
+                                 before it is saved; import a file, a link or a Windows .bat
+  zapret.sh hosts [list|add|remove|fix|test]
+                                 an address of a site a provider's dead cache doesn't give
+  zapret.sh vpn [keep|auto]      work while a VPN is on (a split-tunnel VPN) or stand aside
   zapret.sh game [off|tcp|udp|all]
                                  the game filter (ports 1024–65535)
   zapret.sh learn [--all|site…]  find strategies for the found sites
@@ -188,6 +195,7 @@ zapret-macos $VERSION
                                  подобрать стратегию: сначала вероятные, до первой хорошей
                                  (--all — проверить все и выбрать самую быструю,
                                  --auto — применить без вопроса, --quick — только Windows-версии)
+  zapret.sh check --report       отчёт последней проверки и предыдущих
   zapret.sh diag                 диагностика
   zapret.sh dns                  поставить DNS 1.1.1.1 / 8.8.8.8 для активного подключения
   zapret.sh dns webshift|dnsai|magicdns|malw|off|status|probe <provider>
@@ -205,6 +213,12 @@ zapret-macos $VERSION
   zapret.sh site <адрес>         сайт не открывается: почему, своя стратегия, проверка
   zapret.sh sites-check          почему не открываются свои и найденные сайты — все разом
   zapret.sh deep [адрес]         глубокий подбор для сайта (5–15 минут), по умолчанию YouTube
+  zapret.sh custom [list|add|remove|check|import]
+                                 свои стратегии: строка параметров движка, проверяется перед записью;
+                                 импорт файла, ссылки или .bat Windows-версии
+  zapret.sh hosts [list|add|remove|fix|test]
+                                 адрес сайта, который не отдаёт мёртвый кэш провайдера
+  zapret.sh vpn [keep|auto]      работать при включённом VPN (сплит-тоннель) или уступать ему
   zapret.sh game [off|tcp|udp|all]
                                  игровой фильтр (порты 1024–65535)
   zapret.sh learn [--all|сайт…]  подобрать стратегию для найденных сайтов
