@@ -56,6 +56,21 @@ jobs:
           "$Z" status --json | tee status.json
           python3 -c 'import json; s = json.load(open("status.json")); assert s["installed"] and s["running"] and s["autostart"], s'
 
+      - name: another network, without a restart of the service
+        run: |
+          sudo "$Z" start "Адаптивная"
+          # what a change of Wi-Fi or waking up does: the engine starts again for the network,
+          # run.sh and its setup stay
+          pid=$(pgrep -f /opt/zapret-macos/nfqws/run.sh | head -1)
+          engine=$(pgrep -x utunws)
+          sudo "$Z" repair --net --json > net.json
+          python3 -c 'import json; r = json.load(open("net.json")); assert r["fixed"], r'
+          test "$(pgrep -f /opt/zapret-macos/nfqws/run.sh | head -1)" = "$pid"
+          test "$(pgrep -x utunws)" != "$engine"
+          sudo pfctl -a com.apple/zapret-macos -s rules | grep route-to
+          curl -fsS -o /dev/null -m 20 https://www.google.com/
+          sudo grep -q "сеть сменилась" /var/log/zapret-macos-nfqws.log
+
       - name: a strategy of the Windows version
         run: |
           sudo "$Z" start "nfqws general (ALT13)"
@@ -77,19 +92,12 @@ jobs:
           done
           test "$(cat /opt/zapret-macos/current)" = "macos (ALT14)"
 
-      - name: another network, without a restart of the service
+      - name: network recovery respects manual selection
         run: |
-          # what a change of Wi-Fi or waking up does: the engine starts again for the network,
-          # run.sh and its setup stay
-          pid=$(pgrep -f /opt/zapret-macos/nfqws/run.sh | head -1)
           engine=$(pgrep -x utunws)
-          sudo "$Z" repair --net --json | tee net.json
-          python3 -c 'import json; r = json.load(open("net.json")); assert r["fixed"], r'
-          test "$(pgrep -f /opt/zapret-macos/nfqws/run.sh | head -1)" = "$pid"
-          test "$(pgrep -x utunws)" != "$engine"
-          sudo pfctl -a com.apple/zapret-macos -s rules | grep route-to
-          curl -fsS -o /dev/null -m 20 https://www.google.com/
-          sudo grep -q "сеть сменилась" /var/log/zapret-macos-nfqws.log
+          if sudo "$Z" repair --net --json; then exit 1; fi
+          test "$(pgrep -x utunws)" = "$engine"
+          test "$(cat /opt/zapret-macos/current)" = "macos (ALT14)"
 
       - name: strategy search, the likely ones first
         run: |
