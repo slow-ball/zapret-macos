@@ -81,9 +81,19 @@ struct AppTests {
         let safe = AppModel.scrub("https://example.com/a?token=abcdef\n/Users/Alice/file\nsecret=private")
         check("приватность", !["example.com", "Alice", "abcdef", "private"].contains(where: safe.contains))
         let strategy = Strategy(name: "fixture")
+        // Use the same AppKit bitmap capture as Snapshot. ImageRenderer can require Metal
+        // when its lazy CGImage is read back on a virtual Intel Mac.
+        func bitmap<V: View>(_ view: V) -> CGImage? {
+            let host = NSHostingView(rootView: view)
+            host.setFrameSize(host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return rep.cgImage
+        }
         func image(_ star: Bool, _ speed: Bool) -> CGImage? {
             let view = StrategyTools(strategy: strategy, star: star, speed: speed).environment(model).padding(4).background(Color.white)
-            return ImageRenderer(content: view).cgImage
+            return bitmap(view)
         }
         guard let base = image(false, false), let star = image(true, false), let speed = image(false, true) else { check("рендер кнопок", false); return }
         func half(_ image: CGImage, _ right: Bool) -> Data {
@@ -101,10 +111,10 @@ struct AppTests {
         check("замер подсвечивается отдельно", half(base, true) != half(speed, true) && half(base, false) == half(speed, false))
         for text in ["Сайт доступен · видео не проверено", "Website reachable · playback unconfirmed"] {
             func card(_ detail: String) -> CGImage? {
-                ImageRenderer(
-                    content: ServiceCard(name: "YouTube", symbol: "play", tint: .red, state: .ok(nil), detail: detail)
+                bitmap(
+                    ServiceCard(name: "YouTube", symbol: "play", tint: .red, state: .ok(nil), detail: detail)
                         .environment(model).frame(width: 165).fixedSize(horizontal: false, vertical: true)
-                ).cgImage
+                )
             }
             check("узкая карточка переносит текст \(text)", (card(text)?.height ?? 0) > (card("OK")?.height ?? 0))
         }

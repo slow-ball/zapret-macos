@@ -43,10 +43,6 @@ jobs:
           build/check-nfqws.sh u/bin/utunws
   app:
     runs-on: macos-15-intel
-    # The virtual display has no physical GPU. Use software rendering for the test host.
-    env:
-      CA_DISABLE_METAL: '1'
-      NSUnbufferedIO: 'YES'
     steps:
       - uses: actions/checkout@v4
       - name: swift-format
@@ -55,11 +51,7 @@ jobs:
       - name: app logic tests
         run: |
           xcrun swiftc -target x86_64-apple-macos14.0 -parse-as-library -swift-version 5 -D TESTING app/Sources/*.swift tests/AppTests.swift -o apptests
-          ./apptests || {
-            status=$?
-            xcrun lldb -b -o run -k "thread backtrace all" ./apptests || true
-            exit "$status"
-          }
+          ./apptests
       - name: Telegram route selection
         run: |
           sources=()
