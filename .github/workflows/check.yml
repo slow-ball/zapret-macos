@@ -42,8 +42,11 @@ jobs:
           mkdir u && tar -xzf dist/utunws.tar.gz -C u
           build/check-nfqws.sh u/bin/utunws
   app:
-    # SwiftUI can abort during Metal initialization on virtual Intel Macs.
-    runs-on: macos-15
+    runs-on: macos-15-intel
+    # The virtual display has no physical GPU. Use software rendering for the test host.
+    env:
+      CA_DISABLE_METAL: '1'
+      NSUnbufferedIO: 'YES'
     steps:
       - uses: actions/checkout@v4
       - name: swift-format
@@ -52,7 +55,14 @@ jobs:
       - name: app logic tests
         run: |
           xcrun swiftc -parse-as-library -swift-version 5 -D TESTING app/Sources/*.swift tests/AppTests.swift -o apptests
-          ./apptests
+          ./apptests || {
+            status=$?
+            sleep 5
+            for report in "$HOME"/Library/Logs/DiagnosticReports/apptests*.ips; do
+              [ -f "$report" ] && head -c 12000 "$report"
+            done
+            exit "$status"
+          }
       - name: Telegram route selection
         run: |
           sources=()

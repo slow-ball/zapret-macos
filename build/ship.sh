@@ -44,11 +44,6 @@ wait_ci()
 				if printf '%s\n' "$jobs" | grep >/dev/null '=failure$'; then
 					die "$wf не прошёл: https://github.com/$R/actions/runs/$id"
 				fi
-				# Apple Silicon jobs GitHub never started don't hold a release: the rest must have passed
-				if ! printf '%s\n' "$jobs" | grep -vE '^e2e \(macos-(14|15|26)\)=' | grep -v >/dev/null '=success$'; then
-					echo "  ✓ $wf (без Apple Silicon: GitHub не дал раннеры)"
-					return 0
-				fi
 				# macOS runners of GitHub are scarce at times: a few tries, a minute apart
 				[ $reruns -lt 8 ] || die "$wf: GitHub восемь раз не дал раннер, запустить позже"
 				reruns=$((reruns + 1))
