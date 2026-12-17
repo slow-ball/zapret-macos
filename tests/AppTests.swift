@@ -20,6 +20,8 @@ struct AppTests {
 
     @MainActor
     static func main() {
+        // Initialize AppKit on the main thread before constructing the SwiftUI model.
+        _ = NSApplication.shared
         eq("виджет: страница без видео", AppModel.playbackStatus(page: .ok(nil), media: "unknown"), nil)
         eq("виджет: видео воспроизводится", AppModel.playbackStatus(page: .ok(nil), media: "played"), true)
         eq("виджет: остановка", AppModel.playbackStatus(page: .ok(nil), media: "stalled"), false)

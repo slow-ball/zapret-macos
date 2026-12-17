@@ -54,13 +54,10 @@ jobs:
         run: xcrun swift-format lint --strict -r app/Sources app/Widget tests/AppTests.swift
       - name: app logic tests
         run: |
-          xcrun swiftc -parse-as-library -swift-version 5 -D TESTING app/Sources/*.swift tests/AppTests.swift -o apptests
+          xcrun swiftc -target x86_64-apple-macos14.0 -parse-as-library -swift-version 5 -D TESTING app/Sources/*.swift tests/AppTests.swift -o apptests
           ./apptests || {
             status=$?
-            sleep 5
-            for report in "$HOME"/Library/Logs/DiagnosticReports/apptests*.ips; do
-              [ -f "$report" ] && head -c 12000 "$report"
-            done
+            xcrun lldb -b -o run -k "thread backtrace all" ./apptests || true
             exit "$status"
           }
       - name: Telegram route selection
