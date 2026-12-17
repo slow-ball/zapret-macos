@@ -434,7 +434,7 @@ struct DNSCard: View {
             HStack(alignment: .top, spacing: 14) {
                 IconTile(
                     symbol: "sparkles",
-                    gradient: LinearGradient(colors: [Theme.ember.opacity(0.75), Theme.ember], startPoint: .top, endPoint: .bottom), size: 40)
+                    gradient: LinearGradient(colors: [Theme.lagoon.opacity(0.75), Theme.lagoon], startPoint: .top, endPoint: .bottom), size: 40)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
                         Text("Провайдер DNS").font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -517,7 +517,7 @@ struct DNSCard: View {
             Text("Ждём подтверждения профиля — это в Системных настройках.")
                 .font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: Theme.ember, size: .small))
+            Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: Theme.lagoon, size: .small))
         }
     }
 }

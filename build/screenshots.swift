@@ -75,16 +75,16 @@ let home = cut(load("home-dark.png"), top: strip)
 let menu = cut(load("menu-dark.png"), top: strip)
 let hero = canvas(1800, 1260) { ctx in
     ctx.interpolationQuality = .high
-    let colors = [NSColor(red: 0.20, green: 0.10, blue: 0.32, alpha: 1).cgColor, NSColor(red: 0.10, green: 0.04, blue: 0.08, alpha: 1).cgColor,
-                  NSColor(red: 0.48, green: 0.04, blue: 0.13, alpha: 1).cgColor] as CFArray
+    let colors = [NSColor(red: 0.13, green: 0.13, blue: 0.15, alpha: 1).cgColor, NSColor(red: 0.085, green: 0.085, blue: 0.10, alpha: 1).cgColor,
+                  NSColor(red: 0.06, green: 0.06, blue: 0.07, alpha: 1).cgColor] as CFArray
     let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1])!
     ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: 1260), end: CGPoint(x: 1800, y: 0), options: [])
     let hw: CGFloat = 1060
     let hh = CGFloat(home.height) * hw / CGFloat(home.width)
-    drawWindow(home, in: CGRect(x: 120, y: (1260 - hh) / 2, width: hw, height: hh), radius: 30, ctx)
+    drawWindow(home, in: CGRect(x: 86, y: (1260 - hh) / 2, width: hw, height: hh), radius: 30, ctx)
     let mw: CGFloat = 520
     let mh = CGFloat(menu.height) * mw / CGFloat(menu.width)
-    drawWindow(menu, in: CGRect(x: 1160, y: (1260 - mh) / 2 - 20, width: mw, height: mh), radius: 26, ctx)
+    drawWindow(menu, in: CGRect(x: 1194, y: (1260 - mh) / 2 - 20, width: mw, height: mh), radius: 26, ctx)
 }
 save(hero, "hero.jpg", jpeg: true)
 print("готово:", out.path)

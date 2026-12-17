@@ -2,12 +2,15 @@ import SwiftUI
 
 /// Visual language: deep aurora gradient for "on", soft materials, continuous corners, rounded type
 enum Theme {
-    static let glow = Color(red: 0.88, green: 0.09, blue: 0.27)
-    static let ember = Color(red: 0.98, green: 0.32, blue: 0.19)
-    static let aurora = LinearGradient(
-        colors: [Color(red: 0.49, green: 0.22, blue: 0.88), glow, Color(red: 0.92, green: 0.06, blue: 0.19), ember],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let ribbon = LinearGradient(colors: auroraColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let glow = Color(red: 17 / 255, green: 123 / 255, blue: 210 / 255)
+    static let lagoon = Color(red: 18 / 255, green: 186 / 255, blue: 204 / 255)
+    static let auroraColors = [
+        Color(red: 25 / 255, green: 99 / 255, blue: 239 / 255),
+        Color(red: 18 / 255, green: 159 / 255, blue: 234 / 255),
+        Color(red: 57 / 255, green: 225 / 255, blue: 223 / 255),
+    ]
+    static let aurora = LinearGradient(colors: auroraColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let ribbon = aurora
     static let idle = LinearGradient(
         colors: [Color.gray.opacity(0.55), Color.gray.opacity(0.35)],
         startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -18,10 +21,6 @@ enum Theme {
     /// rows of the menu bar panel and the panel itself: its padding (16) around them keeps the corners concentric
     static let rowRadius: CGFloat = 14
     static let panelRadius: CGFloat = 30
-    static let auroraColors = [
-        Color(red: 0.58, green: 0.41, blue: 1.0), Color(red: 1.0, green: 0.12, blue: 0.40),
-        Color(red: 1.0, green: 0.10, blue: 0.17), Color(red: 1.0, green: 0.64, blue: 0.29),
-    ]
     // the services' own colors
     static let youtube = Color(red: 1.0, green: 0.2, blue: 0.2)
     static let discord = Color(red: 0.35, green: 0.40, blue: 0.95)
@@ -258,43 +257,11 @@ struct PageHeader: View {
     }
 }
 
-/// Static sky shared by the window and menu. A fixed seed keeps stars still across redraws.
-struct CosmicSky: View {
+struct AccentGlow: View {
     let active: Bool
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.085, green: 0.04, blue: 0.10), Color(red: 0.21, green: 0.04, blue: 0.09)], startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
-            .opacity(scheme == .dark ? 0.85 : 0)
-            RadialGradient(colors: [Theme.glow.opacity(0.52), .clear], center: UnitPoint(x: 0.23, y: 0.36), startRadius: 0, endRadius: 300)
-            RadialGradient(colors: [Theme.auroraColors[0].opacity(0.34), .clear], center: UnitPoint(x: 0, y: 0.56), startRadius: 0, endRadius: 180)
-            RadialGradient(colors: [Theme.ember.opacity(0.26), .clear], center: UnitPoint(x: 0.84, y: 0), startRadius: 0, endRadius: 200)
-            Canvas { context, size in
-                var seed: UInt64 = 317
-                func unit() -> CGFloat {
-                    seed = seed &* 6364136223846793005 &+ 1
-                    return CGFloat(seed >> 40) / 16777216
-                }
-                for _ in 0..<Int(size.width * size.height / 950) {
-                    let x = unit() * size.width
-                    let y = unit() * size.height
-                    let diameter = 0.55 + pow(unit(), 4) * 1.6
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: x, y: y, width: diameter, height: diameter)), with: .color(.white.opacity(0.18 + Double(unit()) * 0.58)))
-                }
-            }
-        }
-        .mask(
-            LinearGradient(
-                stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.32), .init(color: .clear, location: 1)], startPoint: .top,
-                endPoint: .bottom)
-        )
-        .opacity(active ? (scheme == .dark ? 1 : 0.42) : 0.18)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        RadialGradient(colors: [Theme.glow.opacity(active ? 0.21 : 0), .clear], center: UnitPoint(x: 0.18, y: 0.19), startRadius: 0, endRadius: 290)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }

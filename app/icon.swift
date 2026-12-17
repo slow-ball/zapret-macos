@@ -9,7 +9,7 @@ func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColo
 func gradient(_ colors: [CGColor]) -> CGGradient {
     CGGradient(colorsSpace: space, colors: colors as CFArray, locations: nil)!
 }
-let aurora = gradient([color(0.58, 0.41, 1.0), color(1.0, 0.12, 0.40), color(1.0, 0.10, 0.17), color(1.0, 0.64, 0.29)])
+let aurora = gradient([color(25/255, 99/255, 239/255), color(18/255, 159/255, 234/255), color(57/255, 225/255, 223/255)])
 
 // the same waves as Waves in app/Sources/Logo.swift: 1.25 periods between x 230 and 794
 func wave(_ y: CGFloat, phase: CGFloat) -> CGPath {
@@ -37,23 +37,23 @@ ctx.setFillColor(color(0, 0, 0))
 ctx.fillPath()
 ctx.restoreGState()
 
-// deep night background with a soft crimson light in the middle
+// deep night background with a soft blue light in the middle
 ctx.saveGState()
 ctx.addPath(shape)
 ctx.clip()
-ctx.drawLinearGradient(gradient([color(0.20, 0.055, 0.10), color(0.045, 0.025, 0.085)]),
+ctx.drawLinearGradient(gradient([color(0.045, 0.135, 0.21), color(0.025, 0.04, 0.075)]),
                        start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
-ctx.drawRadialGradient(gradient([color(1.0, 0.02, 0.16, 0.18), color(1.0, 0.02, 0.16, 0)]),
+ctx.drawRadialGradient(gradient([color(0.07, 0.62, 0.92, 0.18), color(0.07, 0.62, 0.92, 0)]),
                        startCenter: CGPoint(x: 512, y: 512), startRadius: 0, endCenter: CGPoint(x: 512, y: 512), endRadius: 420, options: [])
 
 for w in waves {
     // glow
     ctx.saveGState()
-    ctx.setShadow(offset: .zero, blur: 50, color: color(1.0, 0.03, 0.20, 0.7))
+    ctx.setShadow(offset: .zero, blur: 50, color: color(0.07, 0.62, 0.92, 0.7))
     ctx.addPath(w)
     ctx.setLineWidth(width)
     ctx.setLineCap(.round)
-    ctx.setStrokeColor(color(1.0, 0.03, 0.20, 0.5))
+    ctx.setStrokeColor(color(0.07, 0.62, 0.92, 0.5))
     ctx.strokePath()
     ctx.restoreGState()
     // the wave in the aurora gradient

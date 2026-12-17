@@ -57,7 +57,7 @@ struct MainView: View {
         } detail: {
             ZStack(alignment: .top) {
                 // the color of the state at the top, like an album cover behind a playlist
-                CosmicSky(active: model.status.running)
+                AccentGlow(active: model.status.running)
                     .frame(height: 340)
                     .ignoresSafeArea(edges: .top)
                     .animation(.easeInOut(duration: 0.8), value: model.status.running)

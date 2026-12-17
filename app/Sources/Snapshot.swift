@@ -103,7 +103,7 @@ private struct PageHost: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            CosmicSky(active: model.status.running)
+            AccentGlow(active: model.status.running)
                 .frame(height: 340)
             Group {
                 switch page {

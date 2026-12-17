@@ -211,7 +211,7 @@ struct SiteCheckCard: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Поставить DNS 1.1.1.1") { Task { await model.applyFix("dns") } }
             case "geo":
-                Label("\(r.site) сам не пускает из России", systemImage: "globe.badge.chevron.backward").foregroundStyle(Theme.ember)
+                Label("\(r.site) сам не пускает из России", systemImage: "globe.badge.chevron.backward").foregroundStyle(Theme.lagoon)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                 Text(
                     (r.dns ?? "").isEmpty
@@ -272,7 +272,7 @@ struct ReasonBadge: View {
         case "open": Theme.ok
         case "dpi": Theme.glow
         case "dns": Theme.warn
-        case "geo": Theme.ember
+        case "geo": Theme.lagoon
         case "ip": Theme.bad
         default: .gray
         }

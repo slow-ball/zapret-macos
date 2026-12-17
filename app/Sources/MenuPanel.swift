@@ -39,7 +39,7 @@ struct MenuPanel: View {
         .padding(16)
         .frame(width: 344)
         .background {
-            CosmicSky(active: model.status.running)
+            AccentGlow(active: model.status.running)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
         }
         .background(RoundedPanel(radius: Theme.panelRadius))
@@ -231,7 +231,7 @@ struct MenuPanel: View {
     private var dnsRow: some View {
         HStack(spacing: 10) {
             ZStack {
-                Circle().fill(LinearGradient(colors: [Theme.ember.opacity(0.8), Theme.ember], startPoint: .top, endPoint: .bottom))
+                Circle().fill(LinearGradient(colors: [Theme.lagoon.opacity(0.8), Theme.lagoon], startPoint: .top, endPoint: .bottom))
                 Image(systemName: "sparkles").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
             }
             .frame(width: 24, height: 24)

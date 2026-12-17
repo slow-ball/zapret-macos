@@ -59,7 +59,7 @@ struct SettingsPage: View {
                     toggle(s.autofix) { v in Task { await model.setAutofix(v) } }
                 }
                 SettingsRow(
-                    symbol: "arrow.down.circle", tint: Theme.ember, title: "Автообновление",
+                    symbol: "arrow.down.circle", tint: Theme.lagoon, title: "Автообновление",
                     text: "Раз в сутки ставит новую версию со свежими стратегиями"
                 ) {
                     toggle(s.autoupdate) { v in Task { await model.setAutoupdate(v) } }
@@ -121,7 +121,7 @@ struct SettingsPage: View {
                         .disabled(!s.strategy.hasPrefix("nfqws "))
                 }
                 SettingsRow(
-                    symbol: "gamecontroller.fill", tint: Theme.ember, title: "Игры",
+                    symbol: "gamecontroller.fill", tint: Theme.lagoon, title: "Игры",
                     text: "Как Game Filter в Windows-версии: порты 1024–65535 серверов игр", last: true
                 ) {
                     Picker("Игры", selection: Binding(get: { s.game }, set: { v in Task { await model.setGame(v) } })) {
