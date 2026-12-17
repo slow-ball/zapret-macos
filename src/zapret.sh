@@ -19,10 +19,10 @@ RELEASE_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJKLGLi13f9yB7KucbwVHTl0yc84E4b
 # fresh strategies between releases (src/lib/pack.sh) are signed by CI with this key, in a namespace of their own
 PACK_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM/apOaxajTADEsTfA4eGS21U/aVI0BmL7uc3UQbtWP+"
 RELEASE_KEY_BACKUP="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBANscZ3X47PUq7WCPh/r4aSqI2ouJTC49NI+oKPGSNQ"
-NQ_TAG=utunws-7               # the engine's release (build/utunws.sh, workflow Build)
-NQ_SHA256=cb7f67c3be7ce6a8329e7d71e90ce215f879c968c3adc182d23fd289f93c9d61
-APPTAG=utunws-7               # the release with zapret-app.zip (workflow Build); empty: the app is built from source
-APPSHA256=04831cde5d05dcc7de257aaf938a57386e21ec9f8c0b4b4aff6c9f190a90fe15
+NQ_TAG=utunws-8               # the engine's release (build/utunws.sh, workflow Build)
+NQ_SHA256=09d95319e39b612bdfe3c0308c250aefac44172f5a30c1e6192a038a82b71113
+APPTAG=utunws-8               # the release with zapret-app.zip (workflow Build); empty: the app is built from source
+APPSHA256=22fefd453656bdd516032bab2a456870503e57f7898b034496df56e200f00558
 TG_BIN=$RT/nfqws/bin/zapret-tg   # our Telegram proxy (engine/tg), installed with the engine
 TG_STATE=$RT/telegram/state       # what the proxy learned: the way that works, when Telegram last answered
 TG_LABEL=com.zapret-macos.telegram
