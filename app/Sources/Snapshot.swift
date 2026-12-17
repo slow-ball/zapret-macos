@@ -92,6 +92,7 @@ private func demo(_ model: AppModel) {
 
 /// The content of a page as MainView shows it: the split view itself can't be captured offscreen
 private struct PageHost: View {
+    @Environment(AppModel.self) private var model
     let page: Page
     @State private var current: Page
 
@@ -102,7 +103,7 @@ private struct PageHost: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            LinearGradient(colors: [Theme.glow.opacity(0.28), Theme.auroraColors[2].opacity(0.10), .clear], startPoint: .top, endPoint: .bottom)
+            CosmicSky(active: model.status.running)
                 .frame(height: 340)
             Group {
                 switch page {

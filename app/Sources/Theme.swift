@@ -2,10 +2,10 @@ import SwiftUI
 
 /// Visual language: deep aurora gradient for "on", soft materials, continuous corners, rounded type
 enum Theme {
-    static let glow = Color(red: 0.02, green: 0.59, blue: 0.35)
-    static let ember = Color(red: 0.94, green: 0.39, blue: 0.07)
+    static let glow = Color(red: 0.88, green: 0.09, blue: 0.27)
+    static let ember = Color(red: 0.98, green: 0.32, blue: 0.19)
     static let aurora = LinearGradient(
-        colors: [glow, Color(red: 0.35, green: 0.64, blue: 0.19), ember],
+        colors: [Color(red: 0.49, green: 0.22, blue: 0.88), glow, Color(red: 0.92, green: 0.06, blue: 0.19), ember],
         startPoint: .topLeading, endPoint: .bottomTrailing)
     static let ribbon = LinearGradient(colors: auroraColors, startPoint: .topLeading, endPoint: .bottomTrailing)
     static let idle = LinearGradient(
@@ -19,8 +19,8 @@ enum Theme {
     static let rowRadius: CGFloat = 14
     static let panelRadius: CGFloat = 30
     static let auroraColors = [
-        Color(red: 0.06, green: 0.81, blue: 0.48), Color(red: 0.36, green: 0.84, blue: 0.24),
-        Color(red: 1.0, green: 0.68, blue: 0.12), Color(red: 1.0, green: 0.35, blue: 0.05),
+        Color(red: 0.58, green: 0.41, blue: 1.0), Color(red: 1.0, green: 0.12, blue: 0.40),
+        Color(red: 1.0, green: 0.10, blue: 0.17), Color(red: 1.0, green: 0.64, blue: 0.29),
     ]
     // the services' own colors
     static let youtube = Color(red: 1.0, green: 0.2, blue: 0.2)
@@ -255,5 +255,46 @@ struct PageHeader: View {
                 Text(subtitle).font(.system(size: 14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// Static sky shared by the window and menu. A fixed seed keeps stars still across redraws.
+struct CosmicSky: View {
+    let active: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.085, green: 0.04, blue: 0.10), Color(red: 0.21, green: 0.04, blue: 0.09)], startPoint: .topTrailing,
+                endPoint: .bottomLeading
+            )
+            .opacity(scheme == .dark ? 0.85 : 0)
+            RadialGradient(colors: [Theme.glow.opacity(0.52), .clear], center: UnitPoint(x: 0.23, y: 0.36), startRadius: 0, endRadius: 300)
+            RadialGradient(colors: [Theme.auroraColors[0].opacity(0.34), .clear], center: UnitPoint(x: 0, y: 0.56), startRadius: 0, endRadius: 180)
+            RadialGradient(colors: [Theme.ember.opacity(0.26), .clear], center: UnitPoint(x: 0.84, y: 0), startRadius: 0, endRadius: 200)
+            Canvas { context, size in
+                var seed: UInt64 = 317
+                func unit() -> CGFloat {
+                    seed = seed &* 6364136223846793005 &+ 1
+                    return CGFloat(seed >> 40) / 16777216
+                }
+                for _ in 0..<Int(size.width * size.height / 950) {
+                    let x = unit() * size.width
+                    let y = unit() * size.height
+                    let diameter = 0.55 + pow(unit(), 4) * 1.6
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: x, y: y, width: diameter, height: diameter)), with: .color(.white.opacity(0.18 + Double(unit()) * 0.58)))
+                }
+            }
+        }
+        .mask(
+            LinearGradient(
+                stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.32), .init(color: .clear, location: 1)], startPoint: .top,
+                endPoint: .bottom)
+        )
+        .opacity(active ? (scheme == .dark ? 1 : 0.42) : 0.18)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

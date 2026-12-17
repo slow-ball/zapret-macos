@@ -39,12 +39,12 @@ struct Provider: TimelineProvider {
 
 private let aurora = LinearGradient(
     colors: [
-        Color(red: 0.06, green: 0.81, blue: 0.48), Color(red: 0.36, green: 0.84, blue: 0.24),
-        Color(red: 1.0, green: 0.68, blue: 0.12), Color(red: 1.0, green: 0.35, blue: 0.05),
+        Color(red: 0.58, green: 0.41, blue: 1.0), Color(red: 1.0, green: 0.12, blue: 0.40),
+        Color(red: 1.0, green: 0.10, blue: 0.17), Color(red: 1.0, green: 0.64, blue: 0.29),
     ],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 private let night = LinearGradient(
-    colors: [Color(red: 0.08, green: 0.15, blue: 0.12), Color(red: 0.025, green: 0.04, blue: 0.03)],
+    colors: [Color(red: 0.20, green: 0.055, blue: 0.10), Color(red: 0.045, green: 0.025, blue: 0.085)],
     startPoint: .top, endPoint: .bottom)
 
 /// the three waves of the logo

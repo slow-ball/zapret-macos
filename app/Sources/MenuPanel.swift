@@ -38,6 +38,10 @@ struct MenuPanel: View {
         }
         .padding(16)
         .frame(width: 344)
+        .background {
+            CosmicSky(active: model.status.running)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
+        }
         .background(RoundedPanel(radius: Theme.panelRadius))
         .overlay(alignment: .bottom) {
             if let t = model.toast { Toast(text: t).padding(.bottom, 8) }

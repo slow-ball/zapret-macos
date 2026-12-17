@@ -57,7 +57,7 @@ struct MainView: View {
         } detail: {
             ZStack(alignment: .top) {
                 // the color of the state at the top, like an album cover behind a playlist
-                LinearGradient(colors: glowColors, startPoint: .top, endPoint: .bottom)
+                CosmicSky(active: model.status.running)
                     .frame(height: 340)
                     .ignoresSafeArea(edges: .top)
                     .animation(.easeInOut(duration: 0.8), value: model.status.running)
@@ -116,12 +116,6 @@ struct MainView: View {
             NSApp.setActivationPolicy(.accessory)
             model.stopPolling("MainWindow")
         }
-    }
-
-    private var glowColors: [Color] {
-        model.status.running
-            ? [Theme.glow.opacity(0.28), Theme.auroraColors[2].opacity(0.10), .clear]
-            : [Color.gray.opacity(0.14), .clear]
     }
 
     private var sidebarStatus: some View {
