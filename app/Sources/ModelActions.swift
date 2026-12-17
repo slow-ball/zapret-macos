@@ -46,7 +46,10 @@ extension AppModel {
     func setVideoTCP(_ on: Bool) async { await privileged(["video", on ? "tcp" : "quic"]) }
     func setAutostart(_ on: Bool) async { await privileged(["autostart", on ? "on" : "off"]) }
     func setAutofix(_ on: Bool) async { await privileged(["watchdog", on ? "on" : "off"]) }
-    func setAutoupdate(_ on: Bool) async { await privileged(["autoupdate", on ? "on" : "off"]) }
+    func setAutoupdate(_ on: Bool) async {
+        await privileged(["autoupdate", on ? "on" : "off"])
+        if on { nextVersionCheck = .distantPast }
+    }
     /// zapret works while a VPN is on: only a split-tunnel VPN, where Russian sites go direct, gains
     func setVPNKeep(_ on: Bool) async { await privileged(["vpn", on ? "keep" : "auto"]) }
     /// fresh strategies without a release; turned on, the latest pack comes at once

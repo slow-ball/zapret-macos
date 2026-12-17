@@ -131,7 +131,6 @@ macOS обновилась — zapret восстановлен	macOS was updated
 автообновление включено: проверка раз в сутки	automatic updates are on: a check once a day
 автообновление выключено	automatic updates are off
 Обновлено до %s	Updated to %s
-autoupdate: не удалось	autoupdate: failed
 %s — ни одна стратегия не помогла, попробовать глубокий подбор	%s — no strategy helped, try deep search
 %s — своя стратегия: %s%s%s	%s — its own strategy: %s%s%s
 Перезапускаю zapret со стратегиями для сайтов…	Restarting zapret with the sites' strategies…

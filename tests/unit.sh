@@ -618,15 +618,35 @@ check "стабильная сеть: сохранить результат од
 manual_watchdog_fixture() (
 	RT="$TMP/manual-watchdog"; mkdir -p "$RT"; CURRENT="$RT/current"
 	echo manual > "$CURRENT"; echo 5 > "$RT/watchdog.fails"
-	auto_why_trim() { :; }; auto_pack() { :; }; blocked_update() { return 1; }
-	os_build() { :; }; autoupdate_on() { return 1; }; telegram_on() { return 1; }; telegram_repair() { :; }
+	auto_why_trim() { :; }; auto_pack() { touch "$RT/download"; }; blocked_update() { touch "$RT/download"; return 1; }
+	auto_update() { touch "$RT/download"; }; os_build() { :; }; autoupdate_on() { :; }; telegram_on() { return 1; }; telegram_repair() { :; }
 	watchdog_on() { :; }; running() { :; }; vpn_pause() { return 1; }
 	stat() { echo user; }; dig() { :; }; vpn_route() { return 1; }; hosts_maintain() { :; }
 	yt_answers() { return 1; }; curl() { :; }; log() { :; }; notify() { :; }
 	cmd_check() { touch "$RT/switched"; }; cmd_start() { touch "$RT/switched"; }
-	watchdog_run && [ ! -e "$RT/switched" ] && [ "$(current)" = manual ]
+	watchdog_run && [ ! -e "$RT/download" ] && [ ! -e "$RT/switched" ] && [ "$(current)" = manual ]
 )
 check "автопочинка: ручной выбор не меняется при сбое" manual_watchdog_fixture
+closed_updates_fixture() (
+	RT="$TMP/closed-update"; mkdir -p "$RT"
+	need_root() { :; }; autoupdate_on() { :; }; update_window_open() { return 1; }
+	remote_version() { touch "$RT/download"; echo 9.9.9; }
+	blocked_update() { touch "$RT/download"; }
+	cmd_app() { touch "$RT/launched"; }
+	cmd_update --auto && pack_action foreground && [ ! -e "$RT/download" ] && [ ! -e "$RT/launched" ] || return 1
+	update_window_open() { [ ! -e "$RT/download" ]; }
+	cmd_update --auto && [ -e "$RT/download" ] && [ ! -e "$RT/launched" ]
+)
+check "закрытое окно: без обновлений и повторного запуска" closed_updates_fixture
+app_update_gate_fixture() (
+	RT="$TMP/app-gate"; mkdir -p "$RT"
+	id() { echo 501; }; defaults() { echo 0.0.1; }; say() { :; }; bad() { :; }
+	update_window_open() { return 1; }
+	curl() { touch "$RT/download"; return 1; }
+	APPSHA256="fixture"
+	! cmd_app --if-outdated && [ ! -e "$RT/download" ]
+)
+check "установщик не скачивает приложение при закрытом окне" app_update_gate_fixture
 split_fixture() (
 	skipped=""
 	dig() { case "$*" in *discord.com*) echo 1.2.3.4 ;; *) echo 2.3.4.5 ;; esac; }

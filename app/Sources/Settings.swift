@@ -60,7 +60,7 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "arrow.down.circle", tint: Theme.lagoon, title: "Автообновление",
-                    text: "Раз в сутки ставит новую версию со свежими стратегиями"
+                    text: "Устанавливает обновления только при открытом окне zapret"
                 ) {
                     toggle(s.autoupdate) { v in Task { await model.setAutoupdate(v) } }
                 }

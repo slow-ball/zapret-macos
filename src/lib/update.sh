@@ -34,7 +34,12 @@ cmd_update()
 {
 	need_root update "$@"
 	local rv="" ref tmp src back=0 again=0
-	if [ "$1" = --to ]; then
+	if [ "$1" = --auto ]; then
+		autoupdate_on && update_window_open || return 0
+		rv=$(remote_version)
+		newer "$rv" "$(cat "$RT/skip-version" 2>/dev/null)" || return 0
+		autoupdate_on && update_window_open || return 0
+	elif [ "$1" = --to ]; then
 		valid_version "$2" || die "Не похоже на номер версии: %s" "$2"
 		if [ "$2" = "$VERSION" ]; then
 			again=1
@@ -85,6 +90,10 @@ cmd_update()
 	tar -xzf "$tmp/u.tar.gz" -C "$tmp/x" || { rm -rf "$tmp"; die "Не удалось распаковать"; }
 	src=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -1)
 	[ "$(cat "$src/src/VERSION" 2>/dev/null)" = "$rv" ] || { rm -rf "$tmp"; die "В загрузке не та версия"; }
+	if [ "$1" = --auto ] && ! { autoupdate_on && update_window_open; }; then
+		rm -rf "$tmp"
+		return 1
+	fi
 	chmod -R go+rX "$tmp"
 	if [ -d "$PROJECT/.git" ]; then
 		as_user git -C "$PROJECT" pull --ff-only || die "git pull не удался"

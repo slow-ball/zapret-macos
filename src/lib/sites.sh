@@ -28,6 +28,7 @@ blocked_update()
 	[ "$1" != --force ] && [ -n "$(find "$BLOCKED" -mtime -1 2>/dev/null)" ] && return 1
 	tmp=$(mktemp)
 	if curl -fsSL -m 20 -o "$tmp" "$BLOCKED_URL"; then
+		if [ "$1" = --foreground ] && ! update_window_open; then rm -f "$tmp"; return 1; fi
 		# a name a line; ".ua" stands for the whole zone
 		tr '[:upper:]' '[:lower:]' < "$tmp" | sed 's/^\.//' | grep -xE '[a-z0-9-]+(\.[a-z0-9-]+)*' | sort -u > "$tmp.ok"
 		if [ "$(grep -c . "$tmp.ok")" -ge 200 ]; then

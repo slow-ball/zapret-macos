@@ -127,7 +127,7 @@ final class AppModel {
     /// changes right after our own actions are not news
     var lastAction = Date.distantPast
     private var youtubeFails = 0
-    private var notifiedVersion: String?
+    var nextVersionCheck = Date.distantPast
     private var watchdogFresh: Bool {
         guard status.autofix, youtube.isOK, discord.isOK, voice.isOK else { return false }
         let url = URL(fileURLWithPath: Shell.script).deletingLastPathComponent().appendingPathComponent("watchdog-health")
@@ -194,7 +194,6 @@ final class AppModel {
         await refreshFound()
         await refreshCustom()
         await checkHealth(force: true)
-        await fetchRemoteVersion()
     }
 
     func refreshStatus() async {
@@ -248,7 +247,6 @@ final class AppModel {
     /// in the background, while the app runs: notices what happened without the user and tells about it
     private func startMonitor() {
         monitor = Task { [weak self] in
-            var updateDue = Date().addingTimeInterval(21600)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(self?.economical == true ? 60 : 20))
                 guard let self, !Task.isCancelled else { return }
@@ -272,15 +270,6 @@ final class AppModel {
                     if self.youtubeFails == 2 {
                         let title = self.current?.title ?? ""
                         Notifier.send(L("YouTube не открывается"), L("Стратегия «\(title)» перестала работать."), category: "broken")
-                    }
-                }
-                // every 6 hours: a new version?
-                if !self.offline, Date() >= updateDue {
-                    updateDue = Date().addingTimeInterval(21600)
-                    await self.fetchRemoteVersion()
-                    if self.updateAvailable, let v = self.remoteVersion, v != self.notifiedVersion {
-                        self.notifiedVersion = v
-                        Notifier.send(L("Доступна версия \(v)"), L("Свежие стратегии и исправления."), category: "update")
                     }
                 }
             }

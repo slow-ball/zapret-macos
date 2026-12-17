@@ -106,6 +106,13 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { model.whatsNew != nil }, set: { if !$0 { model.whatsNew = nil } })) {
             WhatsNewSheet(text: model.whatsNew ?? "").environment(model)
         }
+        .task {
+            // SwiftUI cancels this task when the main window closes.
+            while !Task.isCancelled {
+                await model.checkWhileOpen()
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            }
+        }
         .onAppear {
             // a window of its own: show in the Dock while it is open, like a normal app
             NSApp.setActivationPolicy(.regular)

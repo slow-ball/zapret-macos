@@ -11,9 +11,7 @@ cmd_autostart()
 	esac
 }
 
-# installs the background job when autofix or autoupdate needs it and removes it otherwise
-# the background job runs while zapret is installed: fresh strategies, the Telegram proxy, repair after a macOS
-# update and smart mode's search need it whatever the switches; autofix and autoupdate check theirs inside.
+# System maintenance is independent of the app window. Release checks belong to the GUI.
 # off: removed (uninstall)
 background_job()
 {
@@ -84,29 +82,6 @@ cmd_autoupdate()
 	esac
 }
 
-# once a day: a newer version is installed and the current strategy restarted with it.
-# if the new strategies don't suit the provider, autofix picks another one
-auto_update()
-{
-	local rv
-	[ -n "$(find "$RT/update-checked" -mtime -1 2>/dev/null)" ] && return 0
-	touch "$RT/update-checked"
-	rv=$(remote_version)
-	newer "$rv" "$VERSION" || return 0
-	# the user went back from this version
-	newer "$rv" "$(cat "$RT/skip-version" 2>/dev/null)" || return 0
-	if app_installed && ! as_user /Applications/zapret.app/Contents/MacOS/zapret --backup-settings; then
-		log "autoupdate: backup failed"
-		return 1
-	fi
-	log "autoupdate: $VERSION → $rv"
-	if cmd_update >/dev/null 2>&1; then
-		notify "$(msg "Обновлено до %s" "$rv")"
-	else
-		log "$(msg "autoupdate: не удалось")"
-	fi
-}
-
 # the background search (auto_learn) of a running watchdog: its pid in $LEARN_BG
 learn_bg_running() { local p; p=$(cat "$LEARN_BG" 2>/dev/null) && [ -n "$p" ] && [ "$p" != $$ ] && kill -0 "$p" 2>/dev/null; }
 
@@ -150,16 +125,6 @@ auto_learn()
 	return 0
 }
 
-# fresh strategies of the Windows version, once a day, a release or not and whatever autoupdate says:
-# a pack holds no code, only signed strategies and lists (pack.sh)
-auto_pack()
-{
-	packs_on || return 0
-	[ -n "$(find "$RT/pack-checked" -mtime -1 2>/dev/null)" ] && return 0
-	touch "$RT/pack-checked"
-	cmd_pack update >/dev/null 2>&1
-	return 0
-}
 
 # the adaptive strategy, by hand: the rung of a key of ladder.txt (0 when it isn't there)
 ladder_get() { awk -v k="$1" '$1 == k { r = $2 } END { print r + 0 }' "$LADDER_STATE" 2>/dev/null; }
@@ -372,13 +337,8 @@ watchdog_run()
 	if [ -s "$RT/check.lock" ] && kill -0 "$(cat "$RT/check.lock")" 2>/dev/null; then return 0; fi
 	if [ -f "$RT/pack.pending" ]; then cmd_pack recover || return 1; fi
 	auto_why_trim
-	auto_pack
-	# a fresh list of blocked sites goes into the running engine
-	if blocked_update && running && [ "$(scope)" = smart ]; then write_lists; nfqws_reload >/dev/null; fi
 	# a macOS update may have reset what zapret set up
 	[ "$(os_build)" = "$(cat "$RT/os-build" 2>/dev/null)" ] || cmd_repair --quiet
-	# the project folder belongs to the user: update only while someone is logged in
-	autoupdate_on && [ "$(stat -f %Su /dev/console)" != root ] && auto_update
 	if telegram_on && ! telegram_running; then
 		log "$(msg "watchdog: прокси для Telegram не работал, запускаю")"
 		cmd_telegram on >/dev/null

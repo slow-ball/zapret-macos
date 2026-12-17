@@ -3,15 +3,50 @@ import Foundation
 
 /// Updates: the latest release, installing it and going back, What's New, the integrity check, repair after a macOS update
 extension AppModel {
+    private var canCheckAutomatically: Bool {
+        guard !Task.isCancelled, !demo, Snapshot.folder == nil, !offline, !asleep, !busy,
+            !checkingUpdates, check?.finished != false, deep?.finished != false,
+            NSApp.isActive, let window = NSApp.mainWindow
+        else { return false }
+        return window.isVisible && !window.isMiniaturized && window.isKeyWindow
+    }
+
+    /// The menu extra and launch at login must never initiate an update.
+    func checkWhileOpen() async {
+        guard canCheckAutomatically, Date() >= nextVersionCheck else { return }
+        await refreshStatus()
+        guard canCheckAutomatically, !status.version.isEmpty else { return }
+        nextVersionCheck = Date().addingTimeInterval(900)
+        _ = await Shell.run(["pack", "foreground"], root: true)
+        guard canCheckAutomatically else { return }
+        nextVersionCheck = Date().addingTimeInterval(21600)
+        guard status.autoupdate else { return }
+        guard await fetchRemoteVersion(automatic: true) else {
+            nextVersionCheck = Task.isCancelled ? .distantPast : Date().addingTimeInterval(900)
+            return
+        }
+        guard canCheckAutomatically, status.autoupdate else { return }
+        let defaults = UserDefaults.standard
+        let last = defaults.object(forKey: "lastAutomaticInstall") as? Date ?? .distantPast
+        guard updateAvailable, Date().timeIntervalSince(last) >= 86400 else { return }
+        let result = await updateRun(["update", "--auto"], automatic: true)
+        if result.ok {
+            defaults.set(Date(), forKey: "lastAutomaticInstall")
+            await refreshStatus()
+        }
+    }
+
     /// the latest release: …/releases/latest redirects to …/releases/tag/vX.Y.Z. only released
     /// versions are offered, not every change on GitHub
     @discardableResult
-    func fetchRemoteVersion() async -> Bool {
+    private func fetchRemoteVersion(automatic: Bool = false) async -> Bool {
         // the screenshots show their own state, not GitHub's
         guard !demo else { return true }
         var v = await latestFromRedirect()
         // a provider or a proxy that rewrites the redirect: the same answer from the API
+        if automatic && (!canCheckAutomatically || !status.autoupdate) { return false }
         if v == nil { v = await latestFromAPI() }
+        if automatic && (!canCheckAutomatically || !status.autoupdate) { return false }
         guard let v else { return false }
         // the demo may have begun while GitHub answered
         guard !demo else { return true }
@@ -97,7 +132,7 @@ extension AppModel {
     }
     /// updates run without a password: the script installs only signed releases. a missing sudo rule falls
     /// back to the password dialog
-    private func updateRun(_ args: [String]) async -> Shell.Output {
+    private func updateRun(_ args: [String], automatic: Bool = false) async -> Shell.Output {
         lastAction = Date()
         busy = true
         defer { busy = false }
@@ -105,7 +140,7 @@ extension AppModel {
             return Shell.Output(status: 1, out: "", err: L("Не удалось создать копию") + " · " + error.localizedDescription)
         }
         var r = await Shell.run(args, root: true)
-        if r.needsPassword, !status.project.isEmpty {
+        if !automatic, r.needsPassword, !status.project.isEmpty {
             r = await Shell.admin(status.project + "/src/zapret.sh", args)
         }
         return r

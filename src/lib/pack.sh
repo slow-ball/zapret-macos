@@ -179,6 +179,14 @@ pack_action()
 			else say "свежие стратегии: из релиза"; fi
 			;;
 		recover) return 0 ;;
+		foreground)
+			update_window_open || return 0
+			if blocked_update --foreground && running && [ "$(scope)" = smart ]; then write_lists; nfqws_reload >/dev/null; fi
+			packs_on || return 0
+			[ -n "$(find "$RT/pack-checked" -mtime -1 2>/dev/null)" ] && return 0
+			update_window_open || return 0
+			pack_action update --foreground
+			;;
 		rollback)
 			local rejected
 			packs_on && pack_valid "$RT/pack.previous" || return 1
@@ -202,6 +210,10 @@ pack_action()
 			mkdir "$tmp/x"
 			if ! tar -xzf "$tmp/pack.tar.gz" -C "$tmp/x" || ! pack_valid "$tmp/x"; then
 				rm -rf "$tmp"; log "pack: недопустимое содержимое"; die "В свежих стратегиях недопустимое содержимое — не ставлю"
+			fi
+			if [ "$2" = --foreground ]; then
+				if ! update_window_open; then rm -rf "$tmp"; return 1; fi
+				touch "$RT/pack-checked"
 			fi
 			stamp=$(cat "$tmp/x/STAMP")
 			if [ "$stamp" = "$(pack_stamp)" ] || [ "$stamp" = "$(cat "$RT/pack-bad" 2>/dev/null)" ]; then

@@ -1,6 +1,17 @@
 # shellcheck shell=bash
 # zapret.sh: the app. Sourced by src/zapret.sh, which defines the constants.
 
+# Inspect the active GUI without sending Apple events that could launch a closed app.
+# MainView switches zapret to accessory mode when its last window closes.
+update_window_open()
+{
+	[ "$(as_user /usr/bin/osascript -l JavaScript -e '
+		ObjC.import("AppKit")
+		const app = $.NSWorkspace.sharedWorkspace.frontmostApplication
+		ObjC.unwrap(app.bundleIdentifier) === "com.zapret-macos.app" && app.activationPolicy === 0 && !app.hidden
+	' 2>/dev/null)" = true ]
+}
+
 # installs zapret.app into /Applications: from the release, checked against the pinned checksum,
 # or built from the project's sources (needs Command Line Tools)
 cmd_app()
@@ -14,6 +25,7 @@ cmd_app()
 		have=$(defaults read /Applications/zapret.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)
 		# only an older app is replaced: the scripts may be the older part, and a newer app stays
 		newer "$VERSION" "$have" || return 0
+		update_window_open || return 1
 		say "Обновляю приложение: %s → %s" "${have:-?}" "$VERSION"
 	fi
 	tmp=$(mktemp -d)
@@ -32,8 +44,15 @@ cmd_app()
 		bad "Нужны Command Line Tools: выполнить xcode-select --install"
 	fi
 	if [ $ok = 0 ]; then
-		osascript -e 'quit app "zapret"' >/dev/null 2>&1
-		pkill -x zapret 2>/dev/null
+		# Never wake the GUI after a quit during the download, including updates from old scripts.
+		if [ "$1" = --if-outdated ] && ! update_window_open; then
+			rm -rf "$tmp"
+			return 1
+		fi
+		if pgrep -u "$(id -u)" -x zapret >/dev/null; then
+			osascript -e 'if application "zapret" is running then tell application "zapret" to quit' >/dev/null 2>&1
+			pkill -x zapret 2>/dev/null
+		fi
 		rm -rf /Applications/zapret.app
 		ditto "$tmp/zapret.app" /Applications/zapret.app && xattr -dr com.apple.quarantine /Applications/zapret.app 2>/dev/null
 		open /Applications/zapret.app
