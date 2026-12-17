@@ -41,7 +41,26 @@ cleanup()
 	[ -n "$ENGINE_PID" ] && kill "$ENGINE_PID" 2>/dev/null && wait "$ENGINE_PID" 2>/dev/null
 }
 
-trap cleanup EXIT INT TERM
+# Only unexpected service exits count. A clean exit stops launchd KeepAlive.
+service_exit()
+{
+	local rc=$1 now
+	cleanup
+	if [ "$rc" != 0 ] && [ "$rc" != 75 ] && [ "$CONF" = "$RT/nfqws.conf" ] && [ ! -f "$RT/stopped" ]; then
+		now=$(date +%s)
+		{ cat "$RT/engine-failures" 2>/dev/null; echo "$now"; } |
+			awk -v now="$now" '$1 <= now && $1 > now-300' > "$RT/engine-failures.new"
+		mv -f "$RT/engine-failures.new" "$RT/engine-failures"
+		if [ "$(wc -l < "$RT/engine-failures")" -ge 3 ]; then
+			touch "$RT/engine-paused"
+			echo "Repeated engine exits; automatic restart paused" >&2
+			exit 0
+		fi
+	fi
+	exit "$rc"
+}
+trap 'service_exit $?' EXIT
+trap 'exit 0' INT TERM
 RELOAD=0
 RENET=0
 trap 'RELOAD=1' HUP
@@ -74,7 +93,7 @@ detect_net()
 	return 0
 }
 
-detect_net || exit 1
+detect_net || exit 75
 
 # utunws makes utun50 itself; the address is ours
 start_engine()

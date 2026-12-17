@@ -49,7 +49,7 @@ cmd_start()
 	[ $r = 0 ] || die "nfqws не принимает стратегию «%s»" "$name"
 	# one line, even if a name had more: the app and the scripts read the first
 	printf '%s\n' "$name" | head -1 > "$CURRENT"
-	rm -f "$RT/stopped"
+	rm -f "$RT/stopped" "$RT/engine-paused" "$RT/engine-failures"
 
 	local started=1
 	if nfqws_reload; then
@@ -64,6 +64,7 @@ cmd_start()
 		cmd_telegram on >/dev/null
 	fi
 	if [ $started = 0 ]; then
+		if [ -n "$was" ] && [ "$was" != "$name" ]; then printf '%s\n' "$was" > "$RT/previous-strategy"; fi
 		# the adaptive one just switched on (or after a reset) finds tricks for the main services at once
 		[ "$name" = "$ADAPTIVE" ] && { [ "$was" != "$ADAPTIVE" ] || [ ! -s "$LADDER_STATE" ]; } && ladder_warmup_bg
 		ok "zapret запущен: %s%s%s" "${B}" "$name" "${N}"

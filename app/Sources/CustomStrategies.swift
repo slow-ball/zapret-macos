@@ -15,7 +15,7 @@ struct CustomCard: View {
             HStack(spacing: 14) {
                 IconTile(
                     symbol: "square.and.pencil",
-                    gradient: LinearGradient(colors: [Color.teal.opacity(0.8), .teal], startPoint: .top, endPoint: .bottom), size: 38)
+                    gradient: LinearGradient(colors: [Theme.glow.opacity(0.8), Theme.glow], startPoint: .top, endPoint: .bottom), size: 38)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Свои стратегии").font(.system(size: 15, weight: .bold, design: .rounded))
                     Text(
@@ -29,8 +29,14 @@ struct CustomCard: View {
                     Button("Из файла…") { importer = true }
                     Button("Из ссылки…") { linkSheet = true }
                 } label: {
-                    Label("Добавить", systemImage: "plus").font(.system(size: 13, weight: .semibold))
+                    HStack(spacing: 5) {
+                        Image(systemName: "plus")
+                        Text("Добавить")
+                    }.font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(.primary.opacity(0.08), in: Capsule())
                 }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                 .fixedSize()
                 .disabled(model.busy)
             }
@@ -105,7 +111,7 @@ struct CustomEditorSheet: View {
             HStack(spacing: 14) {
                 IconTile(
                     symbol: "square.and.pencil",
-                    gradient: LinearGradient(colors: [Color.teal.opacity(0.8), .teal], startPoint: .top, endPoint: .bottom), size: 46)
+                    gradient: LinearGradient(colors: [Theme.glow.opacity(0.8), Theme.glow], startPoint: .top, endPoint: .bottom), size: 46)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Своя стратегия").font(.system(size: 22, weight: .heavy, design: .rounded))
                     Text("Строка параметров движка. «Проверить» ничего не сохраняет: движок берёт стратегию в холостом запуске.")

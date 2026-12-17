@@ -70,9 +70,14 @@ enum Shell {
     }
 
     /// Runs as root and hands every output line over as it comes (check --json)
-    static func stream(_ args: [String], job: Job? = nil, line: @escaping @Sendable (String) -> Void) async -> Output {
+    static func stream(_ args: [String], job: Job? = nil, line: @escaping @MainActor @Sendable (String) -> Void) async -> Output {
         await Task.detached(priority: .userInitiated) {
             let p = process(args, root: true)
+            let input = Pipe()
+            if args.contains("--playback") {
+                p.standardInput = input
+                _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            }
             let out = Pipe(), err = Pipe()
             p.standardOutput = out
             p.standardError = err
@@ -87,7 +92,13 @@ enum Shell {
                 if chunk.isEmpty { break }
                 buffer.append(chunk)
                 while let nl = buffer.firstIndex(of: 0x0A) {
-                    line(String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self))
+                    let message = String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self)
+                    if args.contains("--playback"), message.hasPrefix("{\"event\":\"playback\"") {
+                        let result = await VideoProbe.sample(cancelled: { job?.cancelled == true })
+                        if job?.cancelled != true { try? input.fileHandleForWriting.write(contentsOf: Data((result + "\n").utf8)) }
+                    } else {
+                        await line(message)
+                    }
                     buffer.removeSubrange(buffer.startIndex...nl)
                 }
             }
@@ -102,7 +113,7 @@ enum Shell {
     static func admin(_ script: String, _ args: [String]) async -> Output {
         // snapshots run unattended: no password dialogs
         if Snapshot.folder != nil { return Output(status: 1, out: "", err: "нужен пароль администратора") }
-        let command = ([script] + args).map(quote).joined(separator: " ")
+        let command = "cd / && " + ([script] + args).map(quote).joined(separator: " ")
         let source = "do shell script \(appleString(command)) with administrator privileges"
         return await Task.detached(priority: .userInitiated) {
             var error: NSDictionary?
@@ -116,6 +127,7 @@ enum Shell {
 
     private static func process(_ args: [String], root: Bool) -> Process {
         let p = Process()
+        p.currentDirectoryURL = URL(fileURLWithPath: "/", isDirectory: true)
         // a development copy (ZAPRET_SCRIPT) runs as is, without sudo
         if root, ProcessInfo.processInfo.environment["ZAPRET_SCRIPT"] == nil {
             p.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")

@@ -8,6 +8,7 @@ struct WidgetStatus: Decodable {
     var engine = ""
     var youtube: Bool?
     var discord: Bool?
+    var voice: Bool?
 }
 
 struct StatusEntry: TimelineEntry {
@@ -17,7 +18,7 @@ struct StatusEntry: TimelineEntry {
 
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> StatusEntry {
-        StatusEntry(date: .now, status: WidgetStatus(running: true, strategy: "general (ALT13)", engine: "nfqws", youtube: true, discord: true))
+        StatusEntry(date: .now, status: WidgetStatus(running: true, strategy: "general (ALT13)", engine: "nfqws", youtube: true, discord: true, voice: true))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (StatusEntry) -> Void) {
@@ -38,12 +39,12 @@ struct Provider: TimelineProvider {
 
 private let aurora = LinearGradient(
     colors: [
-        Color(red: 0.18, green: 0.86, blue: 0.78), Color(red: 0.24, green: 0.52, blue: 1.0),
-        Color(red: 0.58, green: 0.36, blue: 0.98), Color(red: 0.98, green: 0.36, blue: 0.62),
+        Color(red: 0.06, green: 0.81, blue: 0.48), Color(red: 0.36, green: 0.84, blue: 0.24),
+        Color(red: 1.0, green: 0.68, blue: 0.12), Color(red: 1.0, green: 0.35, blue: 0.05),
     ],
     startPoint: .topLeading, endPoint: .bottomTrailing)
 private let night = LinearGradient(
-    colors: [Color(red: 0.10, green: 0.09, blue: 0.16), Color(red: 0.03, green: 0.03, blue: 0.06)],
+    colors: [Color(red: 0.08, green: 0.15, blue: 0.12), Color(red: 0.025, green: 0.04, blue: 0.03)],
     startPoint: .top, endPoint: .bottom)
 
 /// the three waves of the logo
@@ -68,43 +69,53 @@ struct StatusView: View {
 
     var body: some View {
         let s = entry.status
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    WavesMark()
-                        .stroke(s.running ? AnyShapeStyle(aurora) : AnyShapeStyle(Color.gray), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                        .frame(width: 22, height: 16)
-                    Text("zapret").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.8))
+        VStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        WavesMark()
+                            .stroke(s.running ? AnyShapeStyle(aurora) : AnyShapeStyle(Color.gray), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                            .frame(width: 22, height: 16)
+                        Text("zapret").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.8))
+                    }
+                    Spacer(minLength: 0)
+                    Text(s.running ? "Работает" : "Остановлен")
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                        .foregroundStyle(s.running ? AnyShapeStyle(aurora) : AnyShapeStyle(Color.white.opacity(0.7)))
+                    Text(s.strategy.hasPrefix("nfqws ") ? String(s.strategy.dropFirst(6)) : s.strategy)
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                Text(s.running ? "Работает" : "Остановлен")
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .foregroundStyle(s.running ? AnyShapeStyle(aurora) : AnyShapeStyle(Color.white.opacity(0.7)))
-                Text(s.strategy.hasPrefix("nfqws ") ? String(s.strategy.dropFirst(6)) : s.strategy)
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                if family == .systemMedium {
+                    Spacer(minLength: 0)
+                    VStack(spacing: 8) {
+                        Link(destination: URL(string: "zapret://toggle")!) {
+                            Label(s.running ? "Выключить" : "Включить", systemImage: "power")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                .background(s.running ? AnyShapeStyle(Color.white.opacity(0.12)) : AnyShapeStyle(aurora), in: Capsule())
+                        }
+                        Link(destination: URL(string: "zapret://check")!) {
+                            Label("Подобрать", systemImage: "wand.and.stars")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                .background(Color.white.opacity(0.12), in: Capsule())
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 136)
+                }
             }
             if family == .systemMedium {
-                Spacer(minLength: 0)
-                VStack(spacing: 8) {
-                    Link(destination: URL(string: "zapret://toggle")!) {
-                        Label(s.running ? "Выключить" : "Включить", systemImage: "power")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .frame(maxWidth: .infinity).padding(.vertical, 8)
-                            .background(s.running ? AnyShapeStyle(Color.white.opacity(0.12)) : AnyShapeStyle(aurora), in: Capsule())
-                    }
-                    Link(destination: URL(string: "zapret://check")!) {
-                        Label("Подобрать", systemImage: "wand.and.stars")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .frame(maxWidth: .infinity).padding(.vertical, 8)
-                            .background(Color.white.opacity(0.12), in: Capsule())
-                    }
-                    HStack(spacing: 10) {
+                Link(destination: URL(string: "zapret://refresh")!) {
+                    HStack(spacing: 9) {
                         dot("YouTube", s.youtube)
+                        Spacer(minLength: 0)
                         dot("Discord", s.discord)
-                    }
-                }
-                .foregroundStyle(.white)
-                .frame(width: 136)
+                        Spacer(minLength: 0)
+                        dot("Голос Discord", s.voice)
+                        Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                    }.padding(.horizontal, 9).frame(height: 26).background(Color.white.opacity(0.09), in: Capsule())
+                }.help("Проверить YouTube, Discord и голос Discord")
             }
         }
         .containerBackground(for: .widget) { night }

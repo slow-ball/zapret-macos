@@ -18,13 +18,23 @@ enum Health {
     }()
 
     /// DPI often lets the first ~16 KB through and then stalls, so the whole page must arrive
-    static func youtube() async -> State {
+    static func internetReady() async -> Bool {
+        var request = URLRequest(url: URL(string: "https://www.apple.com/library/test/success.html")!)
+        request.timeoutInterval = 3
+        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
+        return String(decoding: data, as: UTF8.self).lowercased().contains("<title>success</title>")
+    }
+
+    static func youtube() async -> (State, PageOutcome) {
         let start = Date()
         guard let (data, response) = try? await session.data(from: URL(string: "https://www.youtube.com/")!),
-            (response as? HTTPURLResponse)?.statusCode == 200, data.count > 300_000
-        else { return .fail }
+            let http = response as? HTTPURLResponse
+        else { return (.fail, .failed) }
+        let result = PageOutcome.classify(http.statusCode, bytes: data.count)
+        if result == .limited { return (.unknown, result) }
+        if result == .failed { return (.fail, result) }
         let speed = Double(data.count) / max(Date().timeIntervalSince(start), 0.05)
-        return .ok(speed > 1_000_000 ? L("\(megabytes(speed / 1_000_000)) МБ/с") : L("\(Int(speed / 1000)) КБ/с"))
+        return (.ok(speed > 1_000_000 ? L("\(megabytes(speed / 1_000_000)) МБ/с") : L("\(Int(speed / 1000)) КБ/с")), result)
     }
 
     static func videoSample(_ text: String) async -> String {

@@ -4,7 +4,7 @@ struct SitesPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        LazyVStack(alignment: .leading, spacing: 24) {
             PageHeader(title: "Сайты", subtitle: "Какие сайты обрабатывает zapret и что делать, если какой-то не открывается.")
             HStack(spacing: 12) {
                 ScopeCard(value: "all", symbol: "globe", title: "Все сайты", text: "Всё, кроме исключений")
@@ -40,7 +40,7 @@ struct SitesPage: View {
                     }
                 } else {
                     Card(padding: 6) {
-                        VStack(spacing: 0) {
+                        LazyVStack(spacing: 0) {
                             ForEach(model.found) { f in
                                 HStack {
                                     Image(systemName: "globe").foregroundStyle(.secondary)
@@ -211,7 +211,7 @@ struct SiteCheckCard: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Поставить DNS 1.1.1.1") { Task { await model.applyFix("dns") } }
             case "geo":
-                Label("\(r.site) сам не пускает из России", systemImage: "globe.badge.chevron.backward").foregroundStyle(Color.purple)
+                Label("\(r.site) сам не пускает из России", systemImage: "globe.badge.chevron.backward").foregroundStyle(Theme.ember)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                 Text(
                     (r.dns ?? "").isEmpty
@@ -272,7 +272,7 @@ struct ReasonBadge: View {
         case "open": Theme.ok
         case "dpi": Theme.glow
         case "dns": Theme.warn
-        case "geo": .purple
+        case "geo": Theme.ember
         case "ip": Theme.bad
         default: .gray
         }
@@ -319,7 +319,7 @@ struct ListEditor: View {
                 }
             }
             Card(padding: 8) {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(items, id: \.self) { d in
                         HStack {
                             Image(systemName: exclusions ? "nosign" : "globe").foregroundStyle(.secondary)

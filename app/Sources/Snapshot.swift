@@ -73,6 +73,8 @@ private func demo(_ model: AppModel) {
     model.found = []
     model.loadLists()
     model.youtube = .ok("6,8 МБ/с"); model.discord = .ok(nil); model.voice = .ok(nil)
+    let playback = CheckResult(name: s.strategy, ok: true, kbps: 0, voice: false, media: "played", voiceTested: false, tlsTested: false)
+    model.mediaEvidence = Measurement(result: playback, excluded: "")
     model.remoteVersion = s.version
     let now = Int(Date().timeIntervalSince1970)
     model.ladderLive = LadderLive(

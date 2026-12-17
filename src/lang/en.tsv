@@ -235,8 +235,6 @@ zapret сброшен: стратегия «%s», все сайты, игры в
 Подпись свежих стратегий не совпала — не ставлю	The signature of the fresh strategies didn't match — not installing them
 В свежих стратегиях недопустимое содержимое — не ставлю	The fresh strategies hold something they may not — not installing them
 свежие стратегии уже стоят: %s	the fresh strategies are already there: %s
-в релизе стратегии не старее — свежие не нужны	the release's strategies are no older — fresh ones aren't needed
-Свежие стратегии %s не запустились — вернул стратегии релиза	The fresh strategies %s didn't start — the release's strategies are back
 сброс соединения	connection reset
 переадресация на заглушку	redirect to a block page
 запросы без ответа	requests left unanswered
@@ -348,3 +346,6 @@ vpn: keep или auto	vpn: keep or auto
 системный прокси 127.0.0.1:%s не отвечает — трафик идёт мимо zapret	the system proxy 127.0.0.1:%s doesn't answer — the traffic goes around zapret
   %s· адресов сайтов в hosts: %s%s	  %s· site addresses in hosts: %s%s
 
+Не удалось восстановить пакет	Could not restore the strategy pack
+Не удалось применить пакет %s	Could not apply pack %s
+Повторные запуски приостановлены. Включите zapret или верните предыдущий пакет.	Automatic restarts paused. Start zapret or restore the previous pack.

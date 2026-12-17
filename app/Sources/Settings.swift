@@ -3,16 +3,32 @@ import SwiftUI
 /// Settings in the manner of System Settings: grouped rows with colored icon tiles
 struct SettingsPage: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("appTheme") private var theme = AppTheme.system
     @State private var hotkey = HotKey.enabled
     @State private var telegramSheet = false
     @State private var confirmUninstall = false
     @State private var confirmRollback = false
+    @AppStorage("pairedChecks") private var pairedChecks = false
+    @State private var confirmPackRollback = false
     @State private var confirmReset = false
 
     var body: some View {
         let s = model.status
-        VStack(alignment: .leading, spacing: 26) {
+        LazyVStack(alignment: .leading, spacing: 26) {
             PageHeader(title: "Настройки")
+            Card {
+                HStack {
+                    Label("Оформление", systemImage: "circle.lefthalf.filled").font(.headline)
+                    Spacer()
+                    Picker("Оформление", selection: $theme) {
+                        Text("Системная").tag(AppTheme.system)
+                        Text("Светлая").tag(AppTheme.light)
+                        Text("Тёмная").tag(AppTheme.dark)
+                    }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                        .onChange(of: theme) { _, value in value.apply() }
+                }
+            }
+            ArchiveControls(hotkey: $hotkey)
             SettingsGroup(title: "Запуск") {
                 SettingsRow(
                     symbol: "power", tint: .green, title: "Запускать zapret при загрузке",
@@ -21,7 +37,7 @@ struct SettingsPage: View {
                     toggle(s.autostart) { v in Task { await model.setAutostart(v) } }
                 }
                 SettingsRow(
-                    symbol: "macwindow", tint: .blue, title: "Открывать приложение при входе",
+                    symbol: "macwindow", tint: Theme.glow, title: "Открывать приложение при входе",
                     text: "Иконка в строке меню после перезагрузки"
                 ) {
                     toggle(model.loginItem) { model.setLoginItem($0) }
@@ -38,21 +54,40 @@ struct SettingsPage: View {
             SettingsGroup(title: "Автоматически") {
                 SettingsRow(
                     symbol: "arrow.triangle.2.circlepath", tint: .orange, title: "Автопочинка",
-                    text: "Каждые 5 минут проверяет YouTube и сама меняет стратегию, если он отвалился"
+                    text: "Каждые 5 минут проверяет YouTube. Меняет стратегию только в режиме «Адаптивная»."
                 ) {
                     toggle(s.autofix) { v in Task { await model.setAutofix(v) } }
                 }
                 SettingsRow(
-                    symbol: "arrow.down.circle", tint: .purple, title: "Автообновление",
+                    symbol: "arrow.down.circle", tint: Theme.ember, title: "Автообновление",
                     text: "Раз в сутки ставит новую версию со свежими стратегиями"
                 ) {
                     toggle(s.autoupdate) { v in Task { await model.setAutoupdate(v) } }
                 }
                 SettingsRow(
-                    symbol: "square.stack.3d.down.forward.fill", tint: .teal, title: "Свежие стратегии каждый день",
+                    symbol: "square.stack.3d.down.forward.fill", tint: Theme.glow, title: "Свежие стратегии каждый день",
                     text: packText, last: true
                 ) {
+                    if s.packOn && model.previousPackAvailable {
+                        Button {
+                            confirmPackRollback = true
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward.circle")
+                        }
+                        .buttonStyle(.plain).help("Вернуть предыдущий пакет")
+                        .confirmationDialog("Вернуть предыдущий пакет", isPresented: $confirmPackRollback) {
+                            Button("Вернуть предыдущий пакет") { Task { await model.rollbackPack() } }
+                        }
+                    }
                     toggle(s.packOn) { v in Task { await model.setPacks(v) } }
+                }
+            }
+            SettingsGroup(title: "Эксперименты") {
+                SettingsRow(
+                    symbol: "speedometer", tint: Theme.glow, title: "Ускоренная проверка",
+                    text: "Проверяет независимые адреса парами. Может повлиять на результаты.", last: true
+                ) {
+                    Toggle("", isOn: $pairedChecks).labelsHidden().toggleStyle(.switch)
                 }
             }
             SettingsGroup(title: "Сеть") {
@@ -86,7 +121,7 @@ struct SettingsPage: View {
                         .disabled(!s.strategy.hasPrefix("nfqws "))
                 }
                 SettingsRow(
-                    symbol: "gamecontroller.fill", tint: .pink, title: "Игры",
+                    symbol: "gamecontroller.fill", tint: Theme.ember, title: "Игры",
                     text: "Как Game Filter в Windows-версии: порты 1024–65535 серверов игр", last: true
                 ) {
                     Picker("Игры", selection: Binding(get: { s.game }, set: { v in Task { await model.setGame(v) } })) {
@@ -178,7 +213,18 @@ struct SettingsPage: View {
 
     private var packText: LocalizedStringKey {
         let s = model.status
-        if !s.pack.isEmpty && s.packOn { return "Сейчас: \(s.pack). Подписанный пакет, только стратегии и списки" }
+        if !s.pack.isEmpty && s.packOn {
+            let parts = s.pack.split(separator: "+")
+            var stamp = s.pack
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = "yyyyMMdd.HHmm"
+            if parts.count == 2, let date = formatter.date(from: String(parts[1])) {
+                stamp = String(parts[0]) + " · " + date.formatted(date: .abbreviated, time: .shortened)
+            }
+            return "Сейчас: \(stamp). Подписанный пакет, только стратегии и списки"
+        }
         return "Новые стратегии Windows-версии без обновления zapret — подписанный пакет, только стратегии и списки"
     }
 

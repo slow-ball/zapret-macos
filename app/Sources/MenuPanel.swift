@@ -12,9 +12,21 @@ struct MenuPanel: View {
                 hero
                 if model.status.vpn { vpnNote }
                 HStack(spacing: 6) {
-                    HealthPill(title: "YouTube", symbol: "play.rectangle.fill", state: model.youtube)
+                    HealthPill(
+                        title: "YouTube", symbol: "play.rectangle.fill", state: model.youtubeDisplay,
+                        caution: model.youtube.isOK && model.mediaState == "unknown")
                     HealthPill(title: "Discord", symbol: "bubble.left.and.bubble.right.fill", state: model.discord)
-                    HealthPill(title: "Голос Discord", symbol: "waveform", state: model.voice)
+                    HealthPill(title: "Голос Discord", symbol: "waveform", state: model.voice.isOK ? .ok(L("UDP доступен")) : model.voice)
+                }
+                if model.offline || model.pageOutcome == .limited || (model.youtube.isOK && model.youtubeDisplay == .fail) {
+                    Text(model.playbackText).font(.caption).foregroundStyle(.secondary)
+                } else if model.youtube == .fail || model.discord == .fail || model.voice == .fail {
+                    let reason =
+                        model.youtube == .fail && model.discord == .fail
+                        ? L("Нет связи с YouTube и Discord")
+                        : model.youtube == .fail
+                            ? L("Не загрузилась страница YouTube") : model.discord == .fail ? L("Discord не отвечает") : L("Нет ответа от голосового сервера")
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
                 strategyMenu
                 telegramRow
@@ -32,14 +44,13 @@ struct MenuPanel: View {
         }
         .animation(Theme.spring, value: model.toast)
         .onAppear {
-            model.startPolling()
+            model.startPolling("MenuPanel")
             Task { await model.checkHealth() }
             Task { await model.refreshDNS() }
             // the list of strategies too: the panel shows the running one by name, and the list may
             // not be loaded yet when the panel opens for the first time
-            Task { await model.refreshStrategies() }
         }
-        .onDisappear { model.stopPolling() }
+        .onDisappear { model.stopPolling("MenuPanel") }
         .task { await model.refreshStrategies() }
     }
 
@@ -53,6 +64,19 @@ struct MenuPanel: View {
                     .background(Theme.aurora, in: Capsule()).foregroundStyle(.white)
             }
             Spacer()
+            if model.installed {
+                Button {
+                    Task { await model.recheckServices() }
+                } label: {
+                    ZStack {
+                        if model.videoTask != nil { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+                    }.frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.videoTask != nil || model.offline || model.check?.finished == false || model.deep?.finished == false)
+                .help("Проверить YouTube, Discord и голос Discord")
+                .accessibilityLabel("Проверить ещё раз")
+            }
             Button {
                 open(.home)
             } label: {
@@ -104,6 +128,11 @@ struct MenuPanel: View {
 
     private var strategyMenu: some View {
         Menu {
+            let pinned = model.favoriteStrategies
+            if !pinned.isEmpty {
+                ForEach(pinned) { s in item(s) }
+                Divider()
+            }
             item(Strategy.adaptive)
             Divider()
             Section("Windows-версия") {
@@ -153,7 +182,14 @@ struct MenuPanel: View {
             }
             .frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Telegram").font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 4) {
+                    Text("Telegram").font(.system(size: 13, weight: .semibold))
+                    if !model.telegramBusy && (model.status.telegramState == .connected || model.status.telegramState == .ready) {
+                        Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(Theme.ok).frame(width: 14, height: 14)
+                            .background(Theme.ok.opacity(0.15), in: Circle()).accessibilityHidden(true)
+                    }
+                }
                 Text(model.status.telegramState == .connected ? L("Подключено") : model.status.telegramState.title)
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -166,30 +202,14 @@ struct MenuPanel: View {
                     .buttonStyle(PillButtonStyle(tint: Theme.warn, size: .small))
                     .fixedSize()
                     .help("Свежий список посредников и перезапуск прокси")
-            } else if model.status.telegramState == .connected {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.ok)
-                    .frame(width: 24, height: 24)
-                    .accessibilityLabel("Подключено")
-                    .help("Подключено")
             } else if model.status.telegramState == .ready {
-                // the proxy is on: a green check, as before, and the way to hand its link to Telegram
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.ok)
-                        .frame(width: 20, height: 24)
-                        .accessibilityLabel("Прокси работает")
-                        .help("Прокси работает")
-                    Button("Подключить") {
-                        Task { await model.connectTelegramFully() }
-                    }
-                    .buttonStyle(PillButtonStyle(tint: Theme.telegram, size: .small))
-                    .fixedSize()
-                    .help("Добавляет прокси в Telegram Desktop")
+                Button("Подключить") {
+                    Task { await model.connectTelegramFully() }
                 }
-            } else {
+                .buttonStyle(PillButtonStyle(tint: Theme.telegram, size: .small))
+                .fixedSize()
+                .help("Добавляет прокси в Telegram Desktop")
+            } else if model.status.telegramState != .connected {
                 Button(model.status.telegramRunning ? "Подключить" : "Включить") {
                     Task { await model.connectTelegramFully() }
                 }
@@ -207,7 +227,7 @@ struct MenuPanel: View {
     private var dnsRow: some View {
         HStack(spacing: 10) {
             ZStack {
-                Circle().fill(LinearGradient(colors: [Color.purple.opacity(0.8), .purple], startPoint: .top, endPoint: .bottom))
+                Circle().fill(LinearGradient(colors: [Theme.ember.opacity(0.8), Theme.ember], startPoint: .top, endPoint: .bottom))
                 Image(systemName: "sparkles").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
             }
             .frame(width: 24, height: 24)

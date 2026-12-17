@@ -106,19 +106,52 @@ dns_remove_ours()
 
 # Probe the configured DoH endpoint with one A query for example.com. Verify the DNS header
 # and require an answer, so a captive portal or an HTTP error page cannot count as DNS.
+# Require a complete matching question and a complete IPv4 answer, not just ANCOUNT.
+dns_valid_reply()
+{
+	od -An -v -tu1 "$1" | awk '
+		function skipname(   len) {
+			while (p<=n) {
+				len=b[p++]
+				if (!len) return 1
+				if (len>=192) {
+					if (p>n || (len-192)*256+b[p] >= p-2) return 0
+					p++; return 1
+				}
+				if (len>63) return 0
+				p+=len
+			}
+			return 0
+		}
+		{for (i=1;i<=NF;i++) b[++n]=$i}
+		END {
+			if (n<29 || b[1] || b[2] || b[3]<128 || b[3]>=136 || int(b[3]/2)%2 || b[4]%16 || b[5] || b[6]!=1) exit 1
+			split("7 101 120 97 109 112 108 101 3 99 111 109 0 0 1 0 1",q)
+			for (i=1;i<=17;i++) if (b[12+i]!=q[i]) exit 1
+			count=b[7]*256+b[8]; p=30
+			for (i=0;i<count;i++) {
+				if (!skipname() || p+9>n) exit 1
+				len=b[p+8]*256+b[p+9]
+				if (!b[p] && b[p+1]==1 && !b[p+2] && b[p+3]==1 && len==4) ok=1
+				p+=10+len
+				if (p>n+1) exit 1
+			}
+			exit !ok
+		}'
+}
+
 dns_probe()
 {
-	local url host addrs ip reply hi lo answers
+	local url host addrs ip reply
 	url=$(dns_field "$1" 3)
 	[ -n "$url" ] || return 2
 	host=${url#https://}; host=${host%%/*}
 	addrs=$(dns_field "$1" 4)
 	reply=$(mktemp) || return 1
 	for ip in $addrs; do
-		if curl -fsS --max-time 4 --resolve "$host:443:$ip" -H 'Accept: application/dns-message' \
+		if curl -fsS --max-filesize 65535 --max-time 4 --resolve "$host:443:$ip" -H 'Accept: application/dns-message' \
 			-o "$reply" "$url?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE" 2>/dev/null &&
-			read -r hi lo answers < <(od -An -tu1 -N12 "$reply" | awk 'NF == 12 && $1 == 0 && $2 == 0 && $5 == 0 && $6 == 1 { print $3, $4, ($7 * 256 + $8) }') &&
-			[ "$hi" -ge 128 ] && [ "$((lo % 16))" -eq 0 ] && [ "$answers" -gt 0 ]; then
+			dns_valid_reply "$reply"; then
 			rm -f "$reply"
 			return 0
 		fi

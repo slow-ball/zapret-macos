@@ -130,7 +130,8 @@ cmd_diag()
 	elif running; then
 		bad "правила pf для nfqws не загружены — перезапустить стратегию"; hint restart
 	fi
-	if crash_loop; then bad "движок перезапускался %s раз за 10 минут — поставить его заново" "$(engine_starts)"; hint repair; fi
+	if [ -f "$RT/engine-paused" ]; then bad "Повторные запуски приостановлены. Включите zapret или верните предыдущий пакет."
+	elif crash_loop; then bad "движок перезапускался %s раз за 10 минут — поставить его заново" "$(engine_starts)"; hint repair; fi
 	echo
 
 	say "%sСеть%s" "${B}" "${N}"

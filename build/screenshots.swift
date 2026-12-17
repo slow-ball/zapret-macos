@@ -75,8 +75,8 @@ let home = cut(load("home-dark.png"), top: strip)
 let menu = cut(load("menu-dark.png"), top: strip)
 let hero = canvas(1800, 1260) { ctx in
     ctx.interpolationQuality = .high
-    let colors = [NSColor(red: 0.07, green: 0.16, blue: 0.20, alpha: 1).cgColor, NSColor(red: 0.08, green: 0.07, blue: 0.13, alpha: 1).cgColor,
-                  NSColor(red: 0.22, green: 0.12, blue: 0.36, alpha: 1).cgColor] as CFArray
+    let colors = [NSColor(red: 0.04, green: 0.26, blue: 0.19, alpha: 1).cgColor, NSColor(red: 0.08, green: 0.10, blue: 0.09, alpha: 1).cgColor,
+                  NSColor(red: 0.37, green: 0.18, blue: 0.06, alpha: 1).cgColor] as CFArray
     let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1])!
     ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: 1260), end: CGPoint(x: 1800, y: 0), options: [])
     let hw: CGFloat = 1060

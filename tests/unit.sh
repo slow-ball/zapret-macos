@@ -1,4 +1,6 @@
 #!/bin/bash
+# The fixtures run in subshells so their mock paths and host lists never leak into the next test.
+# shellcheck disable=SC2030,SC2031
 # shellcheck source-path=SCRIPTDIR/..
 # shellcheck disable=SC2016,SC2034,SC2329  # eval in single quotes on purpose; the sourced code reads PROJECT and json and calls the stubs
 # Fast tests of the logic of zapret.sh: no root, no network, a few seconds. Run: tests/unit.sh
@@ -545,11 +547,94 @@ check_save "2026-12-09 14:00:00" "1/4" "" 0 0 0 0 "$rows"
 check "история: без лучшей" eq "$(tail -1 "$CHECK_DIR/history.tsv" | cut -f3,4)" "-	"
 check "отчёт: ни одной" has "$(cat "$CHECK_DIR/last.txt")" "ни одна"
 check "отчёт по команде" has "$(cmd_check_report)" "Последние проверки"
+check_save "2026-12-09 15:00:00" "1/4" general 123 1 1 0 "$rows" "" 0 -
+check "отчёт: голос и TLS до запуска" has "$(cat "$CHECK_DIR/last.txt")" "голос Discord ✗, TLS 1.2 —"
+check "история: неудачная проверка" has "$(cmd_check_report)" "✗"
 CHECK_DIR=$check_dir_old
 check "частичная: больше сайтов" partial_better 3/4 100 2/4 900
 check "частичная: заметно быстрее" partial_better 3/4 160 3/4 100
 check "частичная: чуть быстрее — нет" eval '! partial_better 3/4 120 3/4 100'
 check "частичная: меньше сайтов — нет" eval '! partial_better 2/4 900 3/4 10'
+
+address_fixture() (
+    local TESTS="https://www.youtube.com/ https://i.ytimg.com/image https://discord.com/"
+    curl() {
+        case "$*" in *discord.com*) echo "200 200 30" ;; *ytimg*) echo "503 0 0" ;; *) echo "200 100 0" ;; esac
+    }
+    [ "$(probe "" 0 "$TMP/reached")" = "1/3 0" ] && [ "$(cat "$TMP/reached")" = "discord.com " ]
+)
+check "адреса: короткая страница и ошибка HTTP исключены" address_fixture
+single_fixture() (
+	RT="$TMP/single-$1"
+	mkdir -p "$RT"
+	CURRENT="$RT/current"; CHECK_DIR="$RT/check"; WORKED="$RT/worked"
+	echo manual > "$CURRENT"
+	SELF="$RT/restore"
+	printf '#!/bin/bash\necho "$@" > "%s/after"\n' "$RT" > "$SELF"; chmod +x "$SELF"
+	need_root() { :; }; installed() { :; }; known_name() { :; }
+	vpn_pause() { return 1; }; vpn_active() { return 1; }; vpn_route() { return 1; }
+	dig() { echo 1.1.1.1; }; running() { :; }; sync_runtime() { :; }
+	write_lists() { :; }; nfqws_install() { :; }; nfqws_stop() { :; }
+	nfqws_conf() { :; }; nfqws_try() { :; }; nfqws_untry() { :; }
+	tls12_ok() { :; }; stun_ok() { :; }; probe_base() { echo 1/4; }
+	probe() { [ "$2" = 0 ] && echo "3/4 2048000"; }
+	if [ "$1" = late ] || [ "$1" = stable ] || [ "$1" = inactive ]; then
+		local stage=$1 rc=0
+		if [ "$stage" = inactive ]; then
+			running() { return 1; }
+			cmd_stop() { touch "$RT/stopped"; }
+		fi
+		check_network() { if [ -f "$RT/changed" ]; then echo B; else echo A; fi; }
+		strategy_names() { echo candidate; }; log() { :; }
+		probe() { echo "4/4 3000000"; }
+		cmd_start() { echo "$1" > "$CURRENT"; if [ "$stage" != stable ]; then touch "$RT/changed"; fi; }
+		check_run --json > "$RT/events" || rc=$?
+		if [ "$stage" = inactive ]; then
+			[ "$rc" = 75 ] && [ -f "$RT/stopped" ] && [ "$(current)" = manual ] && [ ! -e "$WORKED" ]
+		elif [ "$stage" = late ]; then
+			[ "$rc" = 75 ] && [ "$(cat "$RT/after")" = "start manual" ] && [ ! -e "$WORKED" ] && [ ! -e "$CHECK_DIR/history.tsv" ]
+		else
+			[ "$rc" = 0 ] && [ "$(current)" = candidate ] && [ -s "$WORKED" ] && [ -s "$CHECK_DIR/history.tsv" ]
+		fi
+		return
+	fi
+	if [ "$1" = switched ]; then
+		check_network() { if [ -f "$RT/changed" ]; then echo B; else echo A; fi; }
+		probe() { touch "$RT/changed"; echo "4/4 3000000"; }
+		local rc=0
+		check_run --json --one candidate > "$RT/events" || rc=$?
+		[ "$rc" = 75 ] && [ "$(cat "$RT/after")" = "start manual" ] && [ ! -e "$WORKED" ] && [ ! -e "$CHECK_DIR/history.tsv" ]
+		return
+	fi
+	check_run --json --playback --one candidate <<<played > "$RT/events" || return 1
+	grep -q '"media":"played".*"pass":"3/4".*"voice":"1","tls12":"1"' "$RT/events" &&
+		[ "$(cat "$RT/after")" = "start manual" ] && [ ! -f "$WORKED" ]
+)
+check "отдельная проверка: возврат к ручному выбору" single_fixture
+check "смена маршрута: возврат без записи замера" single_fixture switched
+check "смена маршрута в момент запуска победителя" single_fixture late
+check "смена сети: выключенное приложение остаётся выключенным" single_fixture inactive
+check "стабильная сеть: сохранить результат один раз" single_fixture stable
+manual_watchdog_fixture() (
+	RT="$TMP/manual-watchdog"; mkdir -p "$RT"; CURRENT="$RT/current"
+	echo manual > "$CURRENT"; echo 5 > "$RT/watchdog.fails"
+	auto_why_trim() { :; }; auto_pack() { :; }; blocked_update() { return 1; }
+	os_build() { :; }; autoupdate_on() { return 1; }; telegram_on() { return 1; }; telegram_repair() { :; }
+	watchdog_on() { :; }; running() { :; }; vpn_pause() { return 1; }
+	stat() { echo user; }; dig() { :; }; vpn_route() { return 1; }; hosts_maintain() { :; }
+	yt_answers() { return 1; }; curl() { :; }; log() { :; }; notify() { :; }
+	cmd_check() { touch "$RT/switched"; }; cmd_start() { touch "$RT/switched"; }
+	watchdog_run && [ ! -e "$RT/switched" ] && [ "$(current)" = manual ]
+)
+check "автопочинка: ручной выбор не меняется при сбое" manual_watchdog_fixture
+split_fixture() (
+	skipped=""
+	dig() { case "$*" in *discord.com*) echo 1.2.3.4 ;; *) echo 2.3.4.5 ;; esac; }
+	vpn_route() { [ "$1" = 1.2.3.4 ]; }
+	pin_hosts
+	[ "$skipped" = " discord.com" ] && [ "${#PIN[@]}" = 6 ] && [[ $TESTS != *discord.com* ]]
+)
+check "VPN: исключается только адрес за туннелем" split_fixture
 
 # the servers of a check are pinned once
 dig() { echo 142.250.74.14; }
@@ -656,12 +741,101 @@ curl() { case "$*" in *cloudflare-dns.com*) printf '{"Answer":[{"data":"142.250.
 check "hosts: адрес из DoH" eq "$(doh_ip www.youtube.com)" 142.250.74.14
 check "hosts: адрес отдаёт сайт" ip_serves 142.250.74.14 www.youtube.com
 unset -f curl
+hosts_recovery_fixture() (
+	RT="$TMP/host-recovery"; mkdir -p "$RT"
+	dig() { echo 1.2.3.4; }; ip_serves() { :; }; dscacheutil() { :; }
+	hosts_set 5.6.7.8 www.youtube.com; echo 5.6.7.8 > "$RT/hosts-auto-www.youtube.com"
+	hosts_set 9.8.7.6 discord.com; echo 5.6.7.8 > "$RT/hosts-auto-discord.com"
+	hosts_maintain
+	[ -z "$(hosts_ip www.youtube.com)" ] && [ "$(hosts_ip discord.com)" = 9.8.7.6 ]
+)
+check "hosts: после восстановления DNS ручная правка остаётся" hosts_recovery_fixture
 HOSTS_FILE=$hosts_old
 HOSTS_BAK=$hosts_bak_old
 
 
 rm -f "$RT/vpn-keep"
 
+
+paired_fixture() (
+	local PIN=()
+	local TESTS="https://www.youtube.com/ https://i.ytimg.com/image https://discord.com/ https://example.com/"
+	curl() {
+		case "$*" in *discord.com*) echo "200 200 30" ;; *ytimg*) echo "503 0 0" ;; *) echo "200 400000 5000" ;; esac
+	}
+	local serial paired
+	serial=$(probe "" 0 "$TMP/serial")
+	paired=$(probe_paired "" "$TMP/paired")
+	[ "$serial" = "3/4 5000" ] && [ "$serial" = "$paired" ] && cmp "$TMP/serial" "$TMP/paired"
+)
+check "пары: один результат и порядок при частичной ошибке" paired_fixture
+
+dns_fixture() (
+	local file="$TMP/dns.bin"
+	printf '\000\000\201\200\000\001\000\001\000\000\000\000\007example\003com\000\000\001\000\001' > "$file"
+	if dns_valid_reply "$file"; then return 1; fi
+	printf '\300\014\000\001\000\001\000\000\000\074\000\004\001\002\003\004' >> "$file"
+	dns_valid_reply "$file" || return 1
+	printf z | dd of="$file" bs=1 seek=14 conv=notrunc 2>/dev/null
+	! dns_valid_reply "$file"
+)
+check "DNS: полный ответ, обрыв и чужой вопрос" dns_fixture
+
+pack_fixture() (
+	RT="$TMP/pack-test-$1"; mkdir -p "$RT/nfqws"
+	cp -R "$TMP/pk/x" "$RT/pack"
+	cp -R "$TMP/pk/x" "$RT/pack.new"
+	cp "$RT/pack/nfqws/windows-version" "$RT/nfqws/windows-version"
+	echo 2.0+20261210.1100 > "$RT/pack/STAMP"
+	echo 2.0+20261211.1100 > "$RT/pack.new/STAMP"
+	log() { :; }; running() { :; }; current() { echo manual; }
+	cmd_start() { [ "$1" = manual ] && [ "$(pack_stamp)" != "$bad_stamp" ]; }
+	local bad_stamp=""
+	case "$1" in
+		rollback)
+			pack_commit && [ "$(pack_stamp)" = 2.0+20261211.1100 ] &&
+				pack_action rollback && [ "$(pack_stamp)" = 2.0+20261210.1100 ] ;;
+		full)
+			mv() {
+				if [ "$1" = "$RT/pack.new" ]; then return 1; fi
+				command mv "$@"
+			}
+			! pack_commit && [ "$(pack_stamp)" = 2.0+20261210.1100 ] && [ ! -f "$RT/pack.pending" ] ;;
+		fail)
+			bad_stamp=2.0+20261211.1100
+			! pack_commit && [ "$(pack_stamp)" = 2.0+20261210.1100 ] && [ ! -e "$RT/pack.pending" ] ;;
+		removed)
+			current() { echo 'nfqws missing'; }
+			! pack_commit && [ "$(pack_stamp)" = 2.0+20261210.1100 ] ;;
+		*)
+			echo "2.0+20261210.1100 2.0+20261211.1100" > "$RT/pack.pending"
+			mv "$RT/pack" "$RT/pack.undo"
+			if [ "$1" != between ]; then mv "$RT/pack.new" "$RT/pack"; fi
+			if [ "$1" = conflict ]; then
+				echo edited > "$RT/pack/STAMP"
+				! pack_recover && [ "$(pack_stamp)" = edited ]
+			else
+				pack_recover && pack_recover && [ "$(pack_stamp)" = 2.0+20261210.1100 ]
+			fi ;;
+	esac
+)
+for stage in rollback full fail removed between interrupted conflict; do check "смена пакета: $stage" pack_fixture "$stage"; done
+
+engine_exit_fixture() (
+	RT="$TMP/exits"; mkdir -p "$RT"; CONF="$RT/nfqws.conf"
+	sed -n '/^service_exit()/,/^}/p' "$ROOT/src/nfqws/run.sh" > "$RT/exit.sh"
+	# shellcheck disable=SC1091
+	. "$RT/exit.sh"
+	cleanup() { :; }
+	(service_exit 75) || :
+	(service_exit 0) || :
+	[ ! -f "$RT/engine-failures" ] || return 1
+	(service_exit 1) || :
+	(service_exit 1) || :
+	[ ! -e "$RT/engine-paused" ] || return 1
+	(service_exit 1) 2>/dev/null && [ -f "$RT/engine-paused" ]
+)
+check "движок: три аварии, сетевой сбой и штатное завершение" engine_exit_fixture
 
 echo "unit: $passed прошло, $failed не прошло"
 [ $failed = 0 ]

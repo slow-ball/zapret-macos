@@ -3,13 +3,14 @@ import SwiftUI
 /// What zapret, its engine and the Telegram proxy wrote: the logs in /var/log, newest first, with search
 struct JournalPage: View {
     enum Source: String, CaseIterable, Identifiable {
-        case zapret, engine, telegram
+        case zapret, engine, telegram, youtube
         var id: String { rawValue }
         var title: String {
             switch self {
             case .zapret: "zapret"
             case .engine: L("Движок")
             case .telegram: "Telegram"
+            case .youtube: "YouTube"
             }
         }
         var path: String {
@@ -17,6 +18,7 @@ struct JournalPage: View {
             case .zapret: "/var/log/zapret-macos.log"
             case .engine: "/var/log/zapret-macos-nfqws.log"
             case .telegram: "/var/log/zapret-macos-telegram.log"
+            case .youtube: PlaybackLog.url.path
             }
         }
         var subtitle: String {
@@ -24,6 +26,7 @@ struct JournalPage: View {
             case .zapret: L("Запуски, смена стратегий, подбор, обновления")
             case .engine: L("Ошибки движка nfqws и правил файрвола")
             case .telegram: L("Подключения прокси для Telegram")
+            case .youtube: L("Проверки встроенного плеера")
             }
         }
     }
@@ -36,10 +39,21 @@ struct JournalPage: View {
     /// the days the user folded away: a journal of weeks is easier to look through by days
     @State private var collapsed: Set<String> = []
     @State private var prepared = false
+    @State private var revision = 0
+
+    private func resetJournal() {
+        revision += 1
+        collapsed = []
+        lines = []
+        days = []
+        shown = []
+        prepared = false
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        LazyVStack(alignment: .leading, spacing: 20) {
             PageHeader(title: "Журнал", subtitle: "Что делал zapret и что пошло не так. Пригодится, если что-то сломалось.")
+            EventFeed()
             HStack(spacing: 12) {
                 Picker("Журнал", selection: $source) {
                     ForEach(Source.allCases) { Text($0.title).tag($0) }
@@ -54,14 +68,18 @@ struct JournalPage: View {
                 }
                 .buttonStyle(.borderless)
                 .help(collapsed.count < days.count ? "Свернуть все дни" : "Развернуть все дни")
-                .disabled(shown.isEmpty)
+                .disabled(shown.isEmpty || !search.isEmpty)
                 Button {
                     let selected = source
+                    if selected == .youtube {
+                        do { try PlaybackLog.clear(); resetJournal() } catch { model.show(error.localizedDescription) }
+                        return
+                    }
                     clearing = true
                     Task {
                         let result = await Shell.run(["clear-log", selected.rawValue], root: true)
                         if result.ok {
-                            if source == selected { lines = Self.tail(selected.path) }
+                            if source == selected { resetJournal() }
                         } else if !result.err.contains("-128") {
                             model.show(result.err)
                         }
@@ -85,7 +103,34 @@ struct JournalPage: View {
                 }
                 .buttonStyle(.borderless).help("Открыть в Консоли")
             }
-            Text(source.subtitle).sectionTitle()
+            if source == .youtube {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(source.subtitle).sectionTitle()
+                        Text("До остановки тест воспроизводит отдельное видео без звука и расходует трафик. Вкладки браузера не отслеживаются.").font(.caption)
+                            .foregroundStyle(
+                                .secondary
+                            ).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button {
+                        model.markStall()
+                        model.show(L("Время зависания отмечено"))
+                    } label: {
+                        Label("Отметить сбой", systemImage: "flag")
+                    }
+                    .buttonStyle(PillButtonStyle(tint: .gray, size: .small)).fixedSize()
+                    if model.playbackTest != nil { ProgressView().controlSize(.small) }
+                    Button {
+                        model.togglePlaybackTest()
+                    } label: {
+                        Text(model.playbackTest == nil ? "Начать тест" : "Остановить тест")
+                    }.buttonStyle(PillButtonStyle(tint: Theme.glow, size: .small)).fixedSize()
+                        .disabled(model.playbackTest == nil && (model.probingPlayback || model.check?.finished == false || model.deep?.finished == false))
+                }
+            } else {
+                Text(source.subtitle).sectionTitle()
+            }
             Card(padding: 0) {
                 if shown.isEmpty {
                     Text(search.isEmpty ? "Записей пока нет" : "Ничего не нашлось")
@@ -109,19 +154,38 @@ struct JournalPage: View {
                 }
             }
         }
+        .task(id: Filter(lines: lines, search: search)) {
+            let generation = revision
+            let filter = Filter(lines: lines, search: search)
+            let (matches, groups) = await Task.detached(priority: .userInitiated) {
+                let found = Array(
+                    filter.lines.reversed().lazy.filter { filter.search.isEmpty || $0.localizedCaseInsensitiveContains(filter.search) }.prefix(1000))
+                return (found, Self.days(found))
+            }.value
+            guard !Task.isCancelled, generation == revision, filter.search == search else { return }
+            shown = matches
+            days = groups
+            if !prepared, !groups.isEmpty {
+                prepared = true
+                collapsed = Set(groups.dropFirst().map(\.date))
+            }
+        }
         .onChange(of: source) { _, s in
             UserDefaults.standard.set(s.rawValue, forKey: "journal")
-            collapsed = []
-            prepared = false
+            resetJournal()
         }
         // live while the page is open
-        .task(id: source) {
+        .task(id: revision) {
+            let generation = revision
+            let path = source.path
+            var previous: Date?
             while !Task.isCancelled {
-                lines = Self.tail(source.path)
-                if !prepared, !lines.isEmpty {
-                    prepared = true
-                    // a long journal opens on its newest day, the rest are folded
-                    collapsed = Set(Self.days(shown).dropFirst().map(\.date))
+                let stamp = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
+                if stamp != previous {
+                    let fresh = await Task.detached(priority: .utility) { Self.tail(path) }.value
+                    guard !Task.isCancelled, generation == revision else { return }
+                    if lines != fresh { lines = fresh }
+                    previous = stamp
                 }
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -129,13 +193,14 @@ struct JournalPage: View {
     }
 
     /// newest first, at most 1000 lines
-    private var shown: [String] {
-        let all = lines.reversed().filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
-        return Array(all.prefix(1000))
+    private struct Filter: Equatable, Sendable {
+        let lines: [String]
+        let search: String
     }
+    @State private var shown: [String] = []
 
     /// the lines of the journal by days, newest first
-    private var days: [Day] { Self.days(shown) }
+    @State private var days: [Day] = []
 
     struct Day: Identifiable {
         /// 2026-12-09; empty for a line without a time
@@ -190,11 +255,12 @@ struct JournalPage: View {
         guard let h = FileHandle(forReadingAtPath: path) else { return [] }
         defer { try? h.close() }
         let size = (try? h.seekToEnd()) ?? 0
-        let from = size > 262_144 ? size - 262_144 : 0
+        // Include the preceding byte so a complete first line survives a boundary at a newline.
+        let from = size > 262_145 ? size - 262_145 : 0
         try? h.seek(toOffset: from)
         let data = (try? h.readToEnd()) ?? Data()
         var lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
-        if from > 0 { lines.removeFirst() }
+        if size > 262_144 { lines.removeFirst() }
         return lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
@@ -220,7 +286,7 @@ private struct JournalDay: View {
     @State private var hover = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             Button(action: toggle) {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.right")
@@ -270,6 +336,9 @@ private struct JournalLine: View {
 
     private var isProblem: Bool {
         let t = text.lowercased()
-        return ["не удалось", "не запустился", "не работает", "недоступен", "error", "fail", "не найдена"].contains { t.contains($0) }
+        return [
+            "видео остановилось", "загрузка видео прервалась", "отметил зависание", "playback stalled", "interrupted", "marked a stall", "не удалось",
+            "не запустился", "не работает", "недоступен", "error", "fail", "не найдена",
+        ].contains { t.contains($0) }
     }
 }

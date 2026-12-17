@@ -62,7 +62,9 @@ tests_end()
 	trap - INT TERM
 	nfqws_untry
 	# live: the running strategy without the test profile, with what learn and deep found
-	if [ "$TESTS_LIVE" = 1 ] || [ "$TESTS_RUNNING" = 1 ]; then cmd_start "$TESTS_WAS" >/dev/null; fi
+	if { [ "$TESTS_LIVE" = 1 ] || [ "$TESTS_RUNNING" = 1 ]; } && [ ! -f "$RT/stopped" ] && [ "$(current)" = "$TESTS_WAS" ]; then
+		cmd_start "$TESTS_WAS" >/dev/null
+	fi
 	rm -rf "$TESTS_TMP"
 	TESTS_RUNNING=0
 	TESTS_LIVE=0
@@ -335,7 +337,8 @@ deep_candidates()
 cmd_deep()
 {
 	need_root deep "$@"
-	local d=${1:-www.youtube.com} json=0 n=0 total o found="" name
+	local d=${1:-www.youtube.com} json=0 n=0 total o found="" name network
+	network=$(check_network)
 	[ "$2" = --json ] && json=1
 	d=$(host_of "$d")
 	if [ -z "$d" ]; then
@@ -363,6 +366,7 @@ cmd_deep()
 		if [ $json = 1 ]; then event progress tested "$n" option "${o//@BASE@\/bin\//}"; else echo "  $n) ${o//@BASE@\/bin\//}"; fi
 		if try_opts "$o" "$d"; then found=$o; break; fi
 	done < <(deep_candidates)
+	if [ "$network" != "$(check_network)" ]; then tests_end; return 75; fi
 	if [ -n "$found" ]; then
 		name="$(msg "Глубокий подбор: %s" "$d")"
 		touch "$DSTRATS"

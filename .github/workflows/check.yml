@@ -20,6 +20,7 @@ jobs:
       - name: unit tests
         run: |
           tests/unit.sh
+          python3 tests/check_timing.py
           python3 -m unittest discover -s tests
       - name: engine — filter of incoming packets
         run: |

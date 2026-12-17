@@ -101,6 +101,9 @@ extension AppModel {
         lastAction = Date()
         busy = true
         defer { busy = false }
+        do { _ = try snapshotPreferences() } catch {
+            return Shell.Output(status: 1, out: "", err: L("Не удалось создать копию") + " · " + error.localizedDescription)
+        }
         var r = await Shell.run(args, root: true)
         if r.needsPassword, !status.project.isEmpty {
             r = await Shell.admin(status.project + "/src/zapret.sh", args)

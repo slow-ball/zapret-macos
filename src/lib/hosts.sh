@@ -19,6 +19,10 @@ hosts_write()
 	local tmp entries
 	tmp=$(mktemp)
 	[ -s "$HOSTS_FILE" ] || { rm -f "$tmp"; return 1; }
+	awk -v o="$HOSTS_OPEN" -v c="$HOSTS_CLOSE" '
+		$0 == o { if (seen++) bad=1; opened=1 }
+		$0 == c { if (!opened) bad=1; opened=0 }
+		END { exit (opened || bad) }' "$HOSTS_FILE" || { rm -f "$tmp"; return 1; }
 	entries=$(cat)
 	{
 		awk -v o="$HOSTS_OPEN" -v c="$HOSTS_CLOSE" '$0 == o { f = 1; next } $0 == c { f = 0; next } !f' "$HOSTS_FILE"
@@ -65,11 +69,37 @@ ip_serves()
 
 # the names the tests use and a dead cache breaks most; a stub or a missing answer gets the address of
 # DoH, and only one that serves the site right now. true when something was written
+# Only exact, automatically inserted pairs are eligible. Older and edited entries stay manual.
+hosts_maintain()
+{
+	local d old sys pub
+	for d in www.youtube.com redirector.googlevideo.com discord.com; do
+		[ -s "$RT/hosts-auto-$d" ] || continue
+		old=$(cat "$RT/hosts-auto-$d")
+		if [ "$old" != "$(hosts_ip "$d")" ]; then rm -f "$RT/hosts-auto-$d"; continue; fi
+		sys=$(dig +short +time=2 +tries=1 "$d" A 2>/dev/null | grep -E '^[0-9.]+$' | head -1)
+		if [ -n "$sys" ] && ! is_stub "$sys" && ip_serves "$sys" "$d"; then
+			hosts_drop "$d" || continue
+			rm -f "$RT/hosts-auto-$d"
+		elif ! ip_serves "$old" "$d"; then
+			pub=$(doh_ip "$d")
+			[ -n "$pub" ] && ! is_stub "$pub" && ip_serves "$pub" "$d" || continue
+			hosts_set "$pub" "$d" || continue
+			echo "$pub" > "$RT/hosts-auto-$d"
+		else
+			continue
+		fi
+		dscacheutil -flushcache 2>/dev/null
+	done
+	return 0
+}
+
 hosts_fix()
 {
 	local d sys pub added=0
 	for d in www.youtube.com redirector.googlevideo.com discord.com; do
 		sys=$(dig +short +time=2 +tries=1 "$d" A 2>/dev/null | grep -E '^[0-9.]+$' | head -1)
+		[ -z "$(hosts_ip "$d")" ] || continue
 		# a good answer stays: a pinned address is a crutch
 		[ -n "$sys" ] && ! is_stub "$sys" && continue
 		pub=$(doh_ip "$d")
@@ -77,6 +107,7 @@ hosts_fix()
 		is_stub "$pub" && continue
 		ip_serves "$pub" "$d" || continue
 		hosts_set "$pub" "$d" || continue
+		echo "$pub" > "$RT/hosts-auto-$d"
 		added=$((added + 1))
 	done
 	if [ $added -gt 0 ]; then
@@ -141,6 +172,7 @@ hosts_add()
 	# a pinned address is a crutch: it must serve the site right now
 	ip_serves "$ip" "$d" || die "Адрес %s не отдаёт %s — не прописываю" "$ip" "$d"
 	hosts_set "$ip" "$d" || die "Не удалось записать /etc/hosts"
+	case "$d" in www.youtube.com|redirector.googlevideo.com|discord.com) rm -f "$RT/hosts-auto-$d" ;; esac
 	ok "%s → %s в hosts" "$d" "$ip"
 	dscacheutil -flushcache 2>/dev/null
 	killall -HUP mDNSResponder 2>/dev/null

@@ -423,16 +423,26 @@ set_autostart()
 # request, and --resolve keeps every strategy on the same server — the strategies are compared, not
 # the servers. a name that doesn't resolve stays unpinned
 PIN=()
+vpn_route()
+{
+	[ -n "$1" ] || return 1
+	local dev
+	dev=$(/sbin/route -n get "$1" 2>/dev/null | awk '/interface:/ { print $2 }')
+	case "$dev" in utun50) return 1 ;; utun*|ppp*|ipsec*) return 0 ;; *) return 1 ;; esac
+}
 pin_hosts()
 {
-	local u h ip
+	local u h ip kept=""
 	PIN=()
 	for u in $TESTS; do
 		h=${u#https://}
 		h=${h%%/*}
 		ip=$(dig +short +time=2 +tries=1 "$h" A 2>/dev/null | grep -E '^[0-9.]+$' | head -1)
+		if vpn_route "$ip"; then skipped="$skipped $h"; continue; fi
+		kept="${kept:+$kept }$u"
 		[ -n "$ip" ] && PIN+=(--resolve "$h:443:$ip")
 	done
+	TESTS=$kept
 	return 0
 }
 
@@ -465,6 +475,10 @@ probe()
 			# DPI often lets the first ~16 KB through and then stalls the connection
 			if [ "${size:-0}" -lt 300000 ]; then [ "$2" = 1 ] && break; continue; fi
 			yt=${speed:-0}
+		fi
+		if [ -n "$3" ]; then
+			local host=${url#https://}
+			printf '%s ' "${host%%/*}" >> "$3"
 		fi
 		pass=$((pass + 1))
 	done

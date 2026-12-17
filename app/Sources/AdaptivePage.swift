@@ -8,7 +8,7 @@ struct AdaptivePage: View {
     var body: some View {
         let on = model.status.strategy == Strategy.adaptive.name
         let live = model.ladderLive
-        VStack(alignment: .leading, spacing: 24) {
+        LazyVStack(alignment: .leading, spacing: 24) {
             PageHeader(
                 title: "Адаптация",
                 subtitle:
@@ -28,7 +28,7 @@ struct AdaptivePage: View {
                         Text(on ? "Сайты появятся здесь, как только вы ими воспользуетесь." : "Включите адаптивную, чтобы она начала следить за сайтами.")
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                     } else {
-                        VStack(spacing: 0) {
+                        LazyVStack(spacing: 0) {
                             ForEach(live.sites) { s in
                                 siteRow(s)
                                 if s != live.sites.last { Divider().padding(.leading, 12) }
@@ -41,7 +41,7 @@ struct AdaptivePage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Последние переключения").font(.system(size: 20, weight: .bold, design: .rounded))
                     Card(padding: 6) {
-                        VStack(spacing: 0) {
+                        LazyVStack(spacing: 0) {
                             ForEach(live.events) { e in
                                 HStack(spacing: 10) {
                                     Image(systemName: e.reason == "faster" ? "gauge.with.dots.needle.67percent" : "exclamationmark.shield")

@@ -165,7 +165,7 @@ struct FoundSite: Decodable, Identifiable, Hashable {
     }
 }
 
-struct CheckResult: Identifiable, Equatable {
+struct CheckResult: Identifiable, Equatable, Codable {
     let name: String
     let ok: Bool
     let kbps: Int
@@ -174,10 +174,17 @@ struct CheckResult: Identifiable, Equatable {
     var tls12 = false
     /// a part of the test sites opens — better than nothing, and taken when nothing passes everything
     var partial = false
+    var pass = ""
+    var media = "unknown"
+    var voiceTested = true
+    var tlsTested = true
+    var passed: Set<String>?
     var id: String { name }
 }
 
 struct CheckRun: Equatable {
+    var target: String?
+    var excluded = ""
     var total = 0
     var results: [CheckResult] = []
     var baseline: String?
@@ -247,6 +254,7 @@ extension CheckRun {
         switch e["event"] {
         case "start":
             total = Int(e["total"] ?? "") ?? 0
+        case "excluded": excluded = e["hosts"] ?? ""
         case "base":
             baseline = e["pass"]
         case "result":
@@ -254,7 +262,8 @@ extension CheckRun {
                 CheckResult(
                     name: e["name"] ?? "", ok: e["ok"] == "1",
                     kbps: Int(e["kbps"] ?? "") ?? 0, voice: e["voice"] == "1",
-                    tls12: e["tls12"] == "1", partial: e["partial"] == "1"))
+                    tls12: e["tls12"] == "1", partial: e["partial"] == "1", pass: e["pass"] ?? "", media: e["media"] ?? "unknown",
+                    voiceTested: e["voice"] != "-", tlsTested: e["tls12"] != "-", passed: e["passed"].map { Set($0.split(separator: " ").map(String.init)) }))
         case "finish":
             best = (e["best"] ?? "").isEmpty ? nil : e["best"]
             partial = e["partial"] == "1"

@@ -99,7 +99,75 @@ nq_dir() { if pack_active; then echo "$RT/pack/nfqws"; else echo "$RT/nfqws"; fi
 list_file() { if pack_active && [ -f "$RT/pack/lists/$1" ]; then echo "$RT/pack/lists/$1"; else echo "$RT/$1"; fi; }
 
 # pack update: the latest pack if it is new, checked and laid over; pack on|off; pack status [--json]
+pack_recover()
+{
+	local old new live
+	[ -f "$RT/pack.pending" ] || return 0
+	read -r old new < "$RT/pack.pending" || return 1
+	live=$(pack_stamp)
+	if [ -n "$live" ] && [ "$live" != "$old" ]; then
+		[ "$live" = "$new" ] || return 1
+		[ "$old" = - ] || [ "$(cat "$RT/pack.undo/STAMP" 2>/dev/null)" = "$old" ] || return 1
+		mv "$RT/pack" "$RT/pack.rejected" || return 1
+	fi
+	if [ "$old" != - ] && [ ! -e "$RT/pack" ]; then
+		[ "$(cat "$RT/pack.undo/STAMP" 2>/dev/null)" = "$old" ] || return 1
+		mv "$RT/pack.undo" "$RT/pack" || return 1
+	fi
+	[ "$old" = - ] || [ "$(pack_stamp)" = "$old" ] || return 1
+	rm -f "$RT/pack.pending" || return 1
+	rm -rf "$RT/pack.rejected" "$RT/pack.new"
+}
+
+pack_commit()
+{
+	local old stamp was active=0 mine theirs
+	old=$(pack_stamp); stamp=$(cat "$RT/pack.new/STAMP") || return 1
+	was=$(current)
+	mine=$(cat "$RT/nfqws/windows-version") || return 1
+	theirs=$(cat "$RT/pack.new/nfqws/windows-version") || return 1
+	[ "$theirs" = "$mine" ] || newer "$theirs" "$mine" || return 1
+	if is_windows "$was"; then
+		cut -f2 "$RT/pack.new/nfqws/strategies.tsv" | grep -Fxq -- "${was#nfqws }" || return 1
+	fi
+	running && active=1
+	rm -rf "$RT/pack.undo" "$RT/pack.rejected" || return 1
+	printf '%s %s\n' "${old:--}" "$stamp" > "$RT/pack.marker" && mv "$RT/pack.marker" "$RT/pack.pending" || return 1
+	if [ -d "$RT/pack" ]; then mv "$RT/pack" "$RT/pack.undo" || return 1; fi
+	if ! mv "$RT/pack.new" "$RT/pack"; then pack_recover; return 1; fi
+	if [ "$active" = 0 ] && [ -n "$was" ] && [ -x "$RT/nfqws/bin/utunws" ]; then
+		if ! nfqws_conf "$was" "$RT/pack.probe" || ! nfqws_dry_run "$RT/pack.probe"; then
+			rm -f "$RT/pack.probe"; pack_recover; return 1
+		fi
+		rm -f "$RT/pack.probe"
+	fi
+	if [ "$active" = 1 ]; then
+		if [ -f "$RT/stopped" ] || [ "$(current)" != "$was" ]; then pack_recover; return 1; fi
+		if ! (cmd_start "$was" >/dev/null 2>&1); then
+			pack_recover || return 1
+			echo "$stamp" > "$RT/pack-bad"
+			if [ ! -f "$RT/stopped" ] && [ "$(current)" = "$was" ]; then (cmd_start "$was" >/dev/null 2>&1); fi
+			return 1
+		fi
+	fi
+	rm -f "$RT/pack.pending" || return 1
+	if [ -d "$RT/pack.undo" ]; then
+		rm -rf "$RT/pack.previous" && mv "$RT/pack.undo" "$RT/pack.previous" || return 1
+	fi
+	log "pack: $stamp"
+}
+
 cmd_pack()
+(
+	[ "$1" = status ] && { pack_action "$@"; return; }
+	need_root pack "$@"
+	/usr/bin/shlock -p "$$" -f "$RT/check.lock" || return 1
+	trap 'rm -f "$RT/check.lock"' EXIT
+	pack_recover || return 1
+	pack_action "$@"
+)
+
+pack_action()
 {
 	case "$1" in
 		on)  need_root pack on; rm -f "$RT/pack-off"; ok "свежие стратегии без обновления: включены" ;;
@@ -110,10 +178,19 @@ cmd_pack()
 			elif [ -n "$(pack_stamp)" ]; then ok "свежие стратегии: %s" "$(pack_stamp)"
 			else say "свежие стратегии: из релиза"; fi
 			;;
+		recover) return 0 ;;
+		rollback)
+			local rejected
+			packs_on && pack_valid "$RT/pack.previous" || return 1
+			rejected=$(pack_stamp)
+			rm -rf "$RT/pack.new" && cp -R "$RT/pack.previous" "$RT/pack.new" || return 1
+			pack_commit || die "Не удалось восстановить пакет"
+			echo "$rejected" > "$RT/pack-bad"
+			;;
 		update)
 			need_root pack update
 			packs_on || return 0
-			local tmp stamp was
+			local tmp stamp
 			tmp=$(mktemp -d)
 			if ! curl -fsSL -m 30 -o "$tmp/pack.tar.gz" "$PACK_URL/pack.tar.gz" ||
 				! curl -fsSL -m 30 -o "$tmp/pack.tar.gz.sig" "$PACK_URL/pack.tar.gz.sig"; then
@@ -130,31 +207,17 @@ cmd_pack()
 			if [ "$stamp" = "$(pack_stamp)" ] || [ "$stamp" = "$(cat "$RT/pack-bad" 2>/dev/null)" ]; then
 				rm -rf "$tmp"; ok "свежие стратегии уже стоят: %s" "$stamp"; return 0
 			fi
+			local selected
+			selected=$(current)
+			if is_windows "$selected" && ! cut -f2 "$tmp/x/nfqws/strategies.tsv" | grep -Fxq -- "${selected#nfqws }"; then
+				rm -rf "$tmp"; log "pack: keeping $selected"; return 0
+			fi
 			rm -rf "$RT/pack.new"
-			mv "$tmp/x" "$RT/pack.new"
-			chown -R root:wheel "$RT/pack.new"
-			# the engine reads the pack as nobody: the modes of the archive are not trusted
-			chmod -R u+rwX,go+rX,go-w "$RT/pack.new"
-			rm -rf "$RT/pack"
-			mv "$RT/pack.new" "$RT/pack"
+			if ! mv "$tmp/x" "$RT/pack.new" || ! chown -R root:wheel "$RT/pack.new" || ! chmod -R u+rwX,go+rX,go-w "$RT/pack.new"; then
+				rm -rf "$tmp" "$RT/pack.new"; return 1
+			fi
 			rm -rf "$tmp"
-			if ! pack_active; then
-				rm -rf "$RT/pack"
-				ok "в релизе стратегии не старее — свежие не нужны"
-				return 0
-			fi
-			log "pack: $stamp"
-			# a pack the engine doesn't take goes, and the release's strategies come back by themselves
-			if running; then
-				was=$(current)
-				if ! cmd_start "$was" >/dev/null 2>&1; then
-					echo "$stamp" > "$RT/pack-bad"
-					rm -rf "$RT/pack"
-					log "pack: $stamp не запустился, убран"
-					cmd_start "$was" >/dev/null 2>&1
-					die "Свежие стратегии %s не запустились — вернул стратегии релиза" "$stamp"
-				fi
-			fi
+			pack_commit || die "Не удалось применить пакет %s" "$stamp"
 			ok "свежие стратегии: %s" "$stamp"
 			;;
 		*) die "pack: %s" "update, on, off, status" ;;

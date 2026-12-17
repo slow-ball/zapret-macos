@@ -34,7 +34,7 @@ extension AppModel {
         await refreshStatus()
     }
 
-    private func listURL(_ exclusions: Bool) -> URL? {
+    func listURL(_ exclusions: Bool) -> URL? {
         status.project.isEmpty
             ? nil
             : URL(fileURLWithPath: status.project + "/lists/" + (exclusions ? "list-exclude-user.txt" : "list-user.txt"))
@@ -53,12 +53,19 @@ extension AppModel {
 
     /// the files keep their comment lines; zapret reads them on the next start
     private func saveList(_ exclusions: Bool) {
-        guard let url = listURL(exclusions) else { return }
-        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        let comments = text.split(whereSeparator: \.isNewline).map(String.init).filter { $0.hasPrefix("#") }
-        let body = (comments + (exclusions ? myExclusions : mySites)).joined(separator: "\n") + "\n"
-        try? body.write(to: url, atomically: true, encoding: .utf8)
-        listsChanged = true
+        do {
+            guard let url = listURL(exclusions) else { throw CocoaError(.fileNoSuchFile) }
+            let backup = try snapshotPreferences()
+            let text = exclusions ? backup.exclusions : backup.sites
+            let comments = text.split(whereSeparator: \.isNewline).map(String.init).filter { $0.hasPrefix("#") }
+            let body = (comments + (exclusions ? myExclusions : mySites)).joined(separator: "\n") + "\n"
+            try body.write(to: url, atomically: true, encoding: .utf8)
+            listsChanged = true
+            record(L("Списки изменены"))
+        } catch {
+            loadLists()
+            show(L("Не удалось сохранить списки") + " · " + error.localizedDescription)
+        }
     }
 
     func addToList(_ raw: String, exclusions: Bool) {
@@ -86,8 +93,7 @@ extension AppModel {
     }
 
     func applyLists() async {
-        await privileged(["start"], success: L("Списки применены"))
-        listsChanged = false
+        if await privileged(["start"], success: L("Списки применены")) { listsChanged = false }
     }
     func openLists() {
         guard !status.project.isEmpty else { return }

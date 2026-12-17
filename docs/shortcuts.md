@@ -8,6 +8,7 @@
 | `zapret://on`, `zapret://start` | включает zapret (если выключен) |
 | `zapret://off`, `zapret://stop` | выключает |
 | `zapret://toggle` | переключает |
+| `zapret://refresh` | проверяет YouTube, Discord и голос Discord без смены стратегии |
 | `zapret://check` | подбор стратегии и открытие окна |
 | `zapret://adaptive` | включает адаптивную стратегию |
 | `zapret://open?page=settings` | открывает окно на странице (`home`, `strategies`, `adaptive`, `sites`, `diagnostics`, `journal`, `settings`) |

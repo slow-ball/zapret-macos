@@ -15,9 +15,10 @@ struct DiagnosticsPage: View {
     @State private var probingVideo = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        LazyVStack(alignment: .leading, spacing: 24) {
             PageHeader(title: "Проверка", subtitle: "zapret проверит себя, сеть и браузеры. Если что-то не так — рядом будет кнопка, чтобы исправить.")
             summary
+            NextFix()
             IntegrityCard()
             DisclosureGroup("Проверить загрузку видео YouTube") {
                 VStack(alignment: .leading, spacing: 8) {

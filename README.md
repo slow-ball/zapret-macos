@@ -4,8 +4,7 @@
 
 # zapret для macOS
 
-**YouTube, Discord и Telegram на Mac.**<br>
-zapret сам подбирает настройки для сайтов. Управление из строки меню.
+**YouTube, Discord и Telegram на Mac.**
 
 [![Release](https://img.shields.io/github/v/release/slow-ball/zapret-macos?label=версия)](https://github.com/slow-ball/zapret-macos/releases/latest)
 ![macOS](https://img.shields.io/badge/macOS_14+-Intel%20%7C%20Apple%20Silicon-black?logo=apple)
@@ -24,7 +23,7 @@ zapret сам подбирает настройки для сайтов. Упр�
 - **Адаптация по сайтам.** zapret запоминает рабочие настройки для сайтов, видео YouTube и голоса Discord.
 - **Умный режим.** Обрабатывает известные заблокированные сайты, проблемные соединения и ваш список.
 - **Прокси Telegram.** Подключается из меню и автоматически переключает маршрут при сбое.
-- **Зашифрованный DNS.** Четыре провайдера на выбор. После установки профиля zapret проверяет ответ резолвера.
+- **Зашифрованный DNS.** Четыре провайдера на выбор. zapret проверяет подключение после установки профиля.
 - **Подписанные обновления.** Windows-стратегии Flowseal обновляются автоматически, отдельно от приложения. Управление из меню, виджета и по <kbd>⌃⌥Z</kbd>.
 
 Как это устроено и чем отличается от SOCKS-обёрток — [docs/why-zapret.md](docs/why-zapret.md).

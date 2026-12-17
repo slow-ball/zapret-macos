@@ -1,5 +1,17 @@
 # Changes
 
+## 1.0.6
+
+- New colors and logo. Light and dark themes.
+- Mark favorite strategies and test each one individually.
+- Review past tests and compare results.
+- Check YouTube video playback.
+- Recheck services directly from the widget.
+- Improved reconnection after sleep and network changes.
+- Automatic selection now respects your manual strategy choice.
+- Back up settings and restore the previous strategy pack.
+- Improved diagnostics and reduced background activity on battery power.
+
 ## 1.0.5
 
 - **The diagnostics see whether the interception works.** A line of its own: `tcpdump` counts packets

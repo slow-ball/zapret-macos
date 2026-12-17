@@ -7,22 +7,31 @@ struct HomePage: View {
     @State private var telegramSheet = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
+        LazyVStack(alignment: .leading, spacing: 28) {
             hero
             if model.updateAvailable, let v = model.remoteVersion { updateBanner(v) }
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "Сервисы", action: ("Проверить ещё раз", { Task { await model.checkHealth(force: true) } }))
-                HStack(spacing: 14) {
-                    ServiceCard(
-                        name: "YouTube", symbol: "play.rectangle.fill", tint: Theme.youtube,
-                        state: model.youtube, detail: youtubeDetail,
-                        button: ("Открыть", { open("https://www.youtube.com/") }))
-                    ServiceCard(
-                        name: "Discord", symbol: "bubble.left.and.bubble.right.fill", tint: Theme.discord,
-                        state: model.discord, detail: discordDetail, button: ("Открыть", openDiscord))
-                    telegramCard
+                SectionHeader(title: "Сервисы", action: ("Проверить ещё раз", { Task { await model.recheckServices() } }))
+                if let notice = model.serviceNotice {
+                    Button {
+                        page = .diagnostics
+                    } label: {
+                        Label(notice, systemImage: "stethoscope").font(.callout)
+                    }.buttonStyle(.plain)
                 }
-                .fixedSize(horizontal: false, vertical: true)
+                if !model.offline {
+                    HStack(spacing: 14) {
+                        ServiceCard(
+                            name: "YouTube", symbol: "play.rectangle.fill", tint: Theme.youtube,
+                            state: model.youtubeDisplay, detail: model.playbackText,
+                            button: ("Открыть", { open("https://www.youtube.com/") }))
+                        ServiceCard(
+                            name: "Discord", symbol: "bubble.left.and.bubble.right.fill", tint: Theme.discord,
+                            state: model.discord, detail: discordDetail, button: ("Открыть", openDiscord))
+                        telegramCard
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "DNS для нейросетей")
@@ -50,6 +59,7 @@ struct HomePage: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .task { await model.checkHealth() }
         .sheet(isPresented: $telegramSheet) { TelegramSheet() }
     }
 
@@ -122,20 +132,11 @@ struct HomePage: View {
         }
     }
 
-    private var youtubeDetail: String {
-        switch model.youtube {
-        case .ok(let s): s ?? L("работает")
-        case .fail: L("не открывается")
-        case .checking: L("проверяю…")
-        case .unknown: " "
-        }
-    }
-
     private var discordDetail: String {
         switch (model.discord, model.voice) {
         case (.checking, _), (_, .checking): L("проверяю…")
-        case (.ok, .ok): L("Сайт и голос доступны")
-        case (.ok, .fail): L("Сайт доступен, голос недоступен")
+        case (.ok, .ok): L("Сайт и UDP доступны")
+        case (.ok, .fail): L("Сайт доступен · UDP без ответа")
         case (.fail, _): L("не открывается")
         default: " "
         }
@@ -166,6 +167,7 @@ struct HomePage: View {
 
 /// A service zapret is for: its color, whether it works, one action
 struct ServiceCard: View {
+    @Environment(AppModel.self) private var model
     let name: String
     let symbol: String
     let tint: Color
@@ -183,11 +185,15 @@ struct ServiceCard: View {
             HStack {
                 IconTile(symbol: symbol, gradient: LinearGradient(colors: [tint.opacity(0.85), tint], startPoint: .top, endPoint: .bottom), size: 40)
                 Spacer()
-                StatusDot(state: state)
+                if name == "YouTube" && state.isOK && model.mediaState == "unknown" {
+                    Image(systemName: "minus.circle.fill").foregroundStyle(Theme.warn)
+                } else {
+                    StatusDot(state: state)
+                }
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.system(size: 17, weight: .bold, design: .rounded))
-                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             if busy {
@@ -217,7 +223,6 @@ struct ServiceCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture { tap?() }
         .onHover { hover = $0 && Snapshot.folder == nil }
-        .scaleEffect(hover && tap != nil ? 1.015 : 1)
         .animation(Theme.spring, value: hover)
         .animation(Theme.spring, value: state)
     }
@@ -259,7 +264,6 @@ struct ActionCard: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 && Snapshot.folder == nil }
-        .scaleEffect(hover ? 1.015 : 1)
         .animation(Theme.spring, value: hover)
     }
 }
@@ -291,7 +295,7 @@ struct Tag: View {
     }
 }
 
-/// The power button inside a slowly turning aurora glow while zapret works
+/// Animate only state changes. A permanently ticking timeline redraws a blurred gradient even at idle.
 struct Orb: View {
     let on: Bool
     let busy: Bool
@@ -300,14 +304,13 @@ struct Orb: View {
 
     var body: some View {
         ZStack {
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !on || Snapshot.folder != nil)) { context in
-                let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 24) / 24 * 360
-                Circle()
-                    .fill(AngularGradient(colors: Theme.auroraColors + [Theme.auroraColors[0]], center: .center, angle: .degrees(angle)))
-                    .blur(radius: size * 0.32)
-                    .frame(width: size * 1.15, height: size * 1.15)
-                    .opacity(on ? 0.7 : 0)
-            }
+            Circle()
+                .fill(AngularGradient(colors: Theme.auroraColors + [Theme.auroraColors[0]], center: .center))
+                .blur(radius: size * 0.32)
+                .frame(width: size * 1.15, height: size * 1.15)
+                .rotationEffect(.degrees(on ? 45 : 0))
+                .opacity(on ? 0.7 : 0)
+                .allowsHitTesting(false)
             PowerButton(on: on, busy: busy, size: size, action: action)
         }
         .frame(width: size * 1.45, height: size * 1.45)
@@ -431,7 +434,7 @@ struct DNSCard: View {
             HStack(alignment: .top, spacing: 14) {
                 IconTile(
                     symbol: "sparkles",
-                    gradient: LinearGradient(colors: [Color.purple.opacity(0.75), .purple], startPoint: .top, endPoint: .bottom), size: 40)
+                    gradient: LinearGradient(colors: [Theme.ember.opacity(0.75), Theme.ember], startPoint: .top, endPoint: .bottom), size: 40)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 8) {
                         Text("Провайдер DNS").font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -514,7 +517,7 @@ struct DNSCard: View {
             Text("Ждём подтверждения профиля — это в Системных настройках.")
                 .font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: .purple, size: .small))
+            Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: Theme.ember, size: .small))
         }
     }
 }

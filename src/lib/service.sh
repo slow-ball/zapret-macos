@@ -95,6 +95,10 @@ auto_update()
 	newer "$rv" "$VERSION" || return 0
 	# the user went back from this version
 	newer "$rv" "$(cat "$RT/skip-version" 2>/dev/null)" || return 0
+	if app_installed && ! as_user /Applications/zapret.app/Contents/MacOS/zapret --backup-settings; then
+		log "autoupdate: backup failed"
+		return 1
+	fi
 	log "autoupdate: $VERSION → $rv"
 	if cmd_update >/dev/null 2>&1; then
 		notify "$(msg "Обновлено до %s" "$rv")"
@@ -365,6 +369,8 @@ auto_upload_check()
 watchdog_run()
 {
 	local fails new
+	if [ -s "$RT/check.lock" ] && kill -0 "$(cat "$RT/check.lock")" 2>/dev/null; then return 0; fi
+	if [ -f "$RT/pack.pending" ]; then cmd_pack recover || return 1; fi
 	auto_why_trim
 	auto_pack
 	# a fresh list of blocked sites goes into the running engine
@@ -379,13 +385,26 @@ watchdog_run()
 	fi
 	telegram_repair
 	watchdog_on || return 0
-	running || return 0
+	[ ! -f "$RT/stopped" ] || return 0
+	if [ -f "$RT/engine-paused" ]; then return 0; fi
+	if ! running; then
+		adaptive_on && ! waiting && ! vpn_pause || return 0
+		curl -q --noproxy '*' -fsS -o /dev/null -m 8 https://www.apple.com/ || return 0
+		[ -z "$(find "$RT/recovery-at" -mmin -20 2>/dev/null)" ] || return 0
+		touch "$RT/recovery-at"
+		adaptive_on && cmd_start >/dev/null
+		return 0
+	fi
 	# a full VPN leaves zapret nothing to do; with vpn keep the user said otherwise (a split-tunnel VPN)
 	vpn_pause && return 0
 	[ "$(stat -f %Su /dev/console)" = root ] && return 0
+	vpn_route "$(dig +short +time=2 +tries=1 www.youtube.com A | grep -E '^[0-9.]+$' | head -1)" && return 0
+	hosts_maintain
 	# check the real path: as the user, through pf and the running engine
 	if yt_answers https://www.youtube.com/ && yt_answers https://redirector.googlevideo.com/generate_204; then
 		rm -f "$RT/watchdog.fails"
+		touch "$RT/watchdog-health"
+		if ! adaptive_on; then current > "$RT/last-good"; return 0; fi
 		auto_learn
 		auto_ladder_speed
 		auto_ladder_tune
@@ -393,6 +412,8 @@ watchdog_run()
 		auto_upload_check
 		return 0
 	fi
+	rm -f "$RT/watchdog-health"
+	adaptive_on || return 0
 	# no internet at all is not our problem
 	curl -s -o /dev/null -m 8 https://www.apple.com/ || return 0
 	fails=$(( $(cat "$RT/watchdog.fails" 2>/dev/null || echo 0) + 1 ))
@@ -409,7 +430,9 @@ watchdog_run()
 	rm -f "$RT/watchdog.fails"
 	local old
 	old=$(current)
-	new=$(cmd_check --quiet | tail -1)
+	[ -z "$(find "$RT/recovery-at" -mmin -20 2>/dev/null)" ] || return 0
+	touch "$RT/recovery-at"
+	new=$(cmd_check --quiet --recover | tail -1)
 	if [ -n "$new" ] && [ "$new" != "$old" ]; then
 		log "watchdog: $old → $new"
 		notify "$(msg "«%s» перестала работать, включена «%s»" "$old" "$new")"
@@ -462,6 +485,10 @@ cmd_repair()
 	local json=0 quiet=0 fixed=() a i f=/etc/sudoers.d/zapret-macos
 	local net=0 failed=0 proxy=0
 	for a in "$@"; do case "$a" in --json) json=1 ;; --quiet) quiet=1 ;; --net) net=1 ;; --proxy) proxy=1 ;; esac; done
+	if [ "$net" = 1 ] && [ "$json" = 1 ]; then
+		adaptive_on && watchdog_on && running && ! vpn_pause && [ ! -f "$RT/stopped" ] &&
+			[ ! -f "$RT/engine-paused" ] && [ ! -f "$RT/check.lock" ] || return 1
+	fi
 	if ! visudo -c -q -f "$f" >/dev/null 2>&1; then
 		install_sudoers
 		visudo -c -q -f "$f" && fixed+=("$(msg "правило sudo для приложения")") || failed=1
@@ -477,7 +504,7 @@ cmd_repair()
 		fixed+=("$(msg "осиротевший движок остановлен")")
 	fi
 	# the engine is killed right after the start (a file macOS broke, a strategy it rejects): a fresh copy
-	if crash_loop; then
+	if crash_loop && [ ! -f "$RT/stopped" ] && [ ! -f "$RT/engine-paused" ]; then
 		log "repair: движок перезапускался $(engine_starts) раз за 10 минут, ставлю заново"
 		rm -f "$RT/nfqws/bin/VERSION"
 		if nfqws_install >/dev/null 2>&1 && [ -n "$(current)" ] && cmd_start >/dev/null 2>&1; then
@@ -487,14 +514,14 @@ cmd_repair()
 		fi
 	fi
 	# not when the user stopped it
-	if [ -n "$(current)" ] && [ ! -f "$RT/stopped" ] && autostart_on && ! running && ! waiting; then
+	if [ ! -f "$RT/engine-paused" ] && [ -n "$(current)" ] && [ ! -f "$RT/stopped" ] && autostart_on && ! running && ! waiting; then
 		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "zapret запущен")") || failed=1
 	elif waiting && ! vpn_active; then
 		# it waits for a network with a gateway (Wi-Fi came back, a VPN let the route go): ask it again
 		launchctl kill SIGUSR1 system/$NQ_LABEL >/dev/null 2>&1 && fixed+=("$(msg "движок нашёл сеть")") || failed=1
 	elif running && ! pfctl -a $NQ_ANCHOR -s rules 2>/dev/null | grep -q route-to; then
 		cmd_start >/dev/null 2>&1 && fixed+=("$(msg "правила файрвола")") || failed=1
-	elif [ $net = 1 ] && running; then
+	elif [ $net = 1 ] && running && adaptive_on && [ ! -f "$RT/stopped" ] && [ ! -f "$RT/check.lock" ]; then
 		# after sleep: the network may look the same and still be another one
 		rm -f "$NQ_READY"
 		launchctl kill SIGUSR1 system/$NQ_LABEL >/dev/null 2>&1 && nfqws_wait_ready && fixed+=("$(msg "движок для текущей сети")") || failed=1

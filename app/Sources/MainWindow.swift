@@ -99,7 +99,7 @@ struct MainView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .recheck)) { _ in
             Task {
-                if page == .diagnostics { await model.runDiagnostics() } else { await model.checkHealth(force: true) }
+                if page == .diagnostics { await model.runDiagnostics() } else { await model.recheckServices() }
             }
         }
         .onChange(of: page) { _, p in UserDefaults.standard.set(p.rawValue, forKey: "page") }
@@ -110,11 +110,11 @@ struct MainView: View {
             // a window of its own: show in the Dock while it is open, like a normal app
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
-            model.startPolling()
+            model.startPolling("MainWindow")
         }
         .onDisappear {
             NSApp.setActivationPolicy(.accessory)
-            model.stopPolling()
+            model.stopPolling("MainWindow")
         }
     }
 

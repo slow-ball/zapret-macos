@@ -16,6 +16,18 @@ enum URLCommand {
     }
 }
 
+enum AppTheme: String {
+    case system, light, dark
+    @MainActor func apply() {
+        guard Snapshot.folder == nil else { return }
+        switch self {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     /// opened by the user, not by the login item at startup
     private var openedByUser = true
@@ -44,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        (AppTheme(rawValue: UserDefaults.standard.string(forKey: "appTheme") ?? "") ?? .system).apply()
         if openedByUser { showWindowSoon() }
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handleURL(_:reply:)),
@@ -62,6 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             case "on", "start": if !model.status.running { await model.toggle() }
             case "off", "stop": if model.status.running { await model.toggle() }
             case "adaptive": await model.start(Strategy.adaptive)
+            case "refresh":
+                await model.refreshStatus()
+                await model.recheckServices()
             case "check":
                 model.openMainWindow?()
                 await model.runCheck()
@@ -135,7 +151,6 @@ enum Notifier {
                 identifier: "update", actions: [UNNotificationAction(identifier: update, title: L("Обновить"))],
                 intentIdentifiers: []),
         ])
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     static func send(_ title: String, _ body: String, category: String? = nil) {
@@ -144,7 +159,18 @@ enum Notifier {
         content.title = title
         content.body = body
         if let category { content.categoryIdentifier = category }
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        let center = UNUserNotificationCenter.current()
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    if granted { center.add(request) }
+                }
+            case .authorized, .provisional: center.add(request)
+            default: break
+            }
+        }
     }
 }
 

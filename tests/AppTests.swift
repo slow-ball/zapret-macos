@@ -3,6 +3,7 @@
 //   xcrun swiftc -parse-as-library -D TESTING app/Sources/*.swift tests/AppTests.swift -o /tmp/apptests && /tmp/apptests
 
 import Foundation
+import SwiftUI
 
 @main
 struct AppTests {
@@ -19,6 +20,28 @@ struct AppTests {
 
     @MainActor
     static func main() {
+        eq("виджет: страница без видео", AppModel.playbackStatus(page: .ok(nil), media: "unknown"), nil)
+        eq("виджет: видео воспроизводится", AppModel.playbackStatus(page: .ok(nil), media: "played"), true)
+        eq("виджет: остановка", AppModel.playbackStatus(page: .ok(nil), media: "stalled"), false)
+        eq("виджет: нет страницы", AppModel.playbackStatus(page: .fail, media: "played"), false)
+        eq("виджет: проверка не завершена", AppModel.playbackStatus(page: .checking, media: "played"), nil)
+        var tracker = PlaybackTracker()
+        eq("плеер: ожидание запуска", tracker.update(position: 0, elapsed: 6, playing: true), nil)
+        eq("плеер: запуск", tracker.update(position: 1, elapsed: 7, playing: true), nil)
+        eq("плеер: короткая пауза", tracker.update(position: 1, elapsed: 9, playing: true), nil)
+        check("плеер: зависание", tracker.update(position: 1, elapsed: 10, playing: true) != nil)
+        eq("плеер: одно событие", tracker.update(position: 1, elapsed: 11, playing: true), nil)
+        check("плеер: восстановление", tracker.update(position: 2, elapsed: 12, playing: true) != nil)
+        eq("плеер: пауза вручную", tracker.update(position: 2, elapsed: 18, playing: false), nil)
+        eq("плеер: число остановок", tracker.stalls, 1)
+        check("плеер: пауза до таймаута", !tracker.needsRestart(at: 41))
+        check("плеер: кадр не менялся 30 секунд", tracker.needsRestart(at: 42))
+        _ = tracker.update(position: 0, elapsed: 43, playing: true)
+        _ = tracker.update(position: 0.5, elapsed: 44, playing: true)
+        check("плеер: новая шкала времени", !tracker.needsRestart(at: 73))
+        check("плеер: нет первого кадра", PlaybackTracker().needsRestart(at: 30))
+        reliability()
+        backupChecks()
         status()
         strategies()
         events()
@@ -29,6 +52,97 @@ struct AppTests {
         report()
         print("app: \(passed) прошло, \(failed) не прошло")
         exit(failed == 0 ? 0 : 1)
+    }
+
+    @MainActor
+    static func reliability() {
+        let model = AppModel(background: false)
+        model.demo = true
+        model.status.running = true
+        model.status.strategy = "fixture"
+        model.youtube = .ok(nil)
+        eq("429 не означает отказ сети", PageOutcome.classify(429, bytes: 0), .limited)
+        eq("короткий HTML неоднозначен", PageOutcome.classify(200, bytes: 100), .short)
+        eq("интервалы восстановления", AppModel.retryDelays.reduce(0, +), 49)
+        for (sample, expected) in [("failed", L("Видео не загрузилось")), ("stalled", L("Видео остановилось")), ("played", L("Работает"))] {
+            model.mediaEvidence = Measurement(result: CheckResult(name: "fixture", ok: true, kbps: 0, voice: false, media: sample), excluded: "")
+            eq("плеер \(sample)", model.playbackText, expected)
+            let report = model.reportSnapshot()
+            check("отчёт согласован с плеером", report.contains(expected) && !report.contains("fixture"))
+            eq("виджет согласован с плеером", model.youtubeDisplay.isOK, sample == "played")
+        }
+        let rev = model.networkRevision
+        model.networkChanged()
+        eq("смена маршрута", model.networkRevision, rev + 1)
+        check("устаревшее видео сброшено", model.mediaEvidence == nil)
+        eq("ручная стратегия сохранена", model.status.strategy, "fixture")
+        let safe = AppModel.scrub("https://example.com/a?token=abcdef\n/Users/Alice/file\nsecret=private")
+        check("приватность", !["example.com", "Alice", "abcdef", "private"].contains(where: safe.contains))
+        let strategy = Strategy(name: "fixture")
+        func image(_ star: Bool, _ speed: Bool) -> CGImage? {
+            let view = StrategyTools(strategy: strategy, star: star, speed: speed).environment(model).padding(4).background(Color.white)
+            return ImageRenderer(content: view).cgImage
+        }
+        guard let base = image(false, false), let star = image(true, false), let speed = image(false, true) else { check("рендер кнопок", false); return }
+        func half(_ image: CGImage, _ right: Bool) -> Data {
+            let w = image.width / 2, h = image.height
+            var data = Data(count: w * h * 4)
+            data.withUnsafeMutableBytes { raw in
+                let ctx = CGContext(
+                    data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                ctx.draw(image, in: CGRect(x: right ? -w : 0, y: 0, width: image.width, height: h))
+            }
+            return data
+        }
+        check("звезда подсвечивается отдельно", half(base, false) != half(star, false) && half(base, true) == half(star, true))
+        check("замер подсвечивается отдельно", half(base, true) != half(speed, true) && half(base, false) == half(speed, false))
+        for text in ["Сайт доступен · видео не проверено", "Website reachable · playback unconfirmed"] {
+            func card(_ detail: String) -> CGImage? {
+                ImageRenderer(
+                    content: ServiceCard(name: "YouTube", symbol: "play", tint: .red, state: .ok(nil), detail: detail)
+                        .environment(model).frame(width: 165).fixedSize(horizontal: false, vertical: true)
+                ).cgImage
+            }
+            check("узкая карточка переносит текст \(text)", (card(text)?.height ?? 0) > (card("OK")?.height ?? 0))
+        }
+        check("пустое избранное", model.favoriteStrategies.isEmpty)
+    }
+
+    static func backupChecks() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let a = root.appendingPathComponent("a")
+            let b = root.appendingPathComponent("b")
+            let previous = PreferencesCopy(sites: "a.example", exclusions: "b.example", favorites: [], hotkey: false)
+            var copy = PreferencesCopy(sites: "# test\nc.example\n", exclusions: "d.example", favorites: ["demo"], hotkey: true)
+            let data = try JSONEncoder().encode(copy)
+            let read = try PreferencesCopy.decode(data)
+            eq("копия: избранное", read.favorites, ["demo"])
+            try read.writeLists(to: a, excluding: b, previous: previous)
+            eq("копия: список", try String(contentsOf: a, encoding: .utf8), copy.sites)
+            eq("копия: исключения", try String(contentsOf: b, encoding: .utf8), copy.exclusions)
+            do { try read.writeLists(to: a, excluding: root, previous: previous); check("ошибка записи", false) } catch {
+                eq("копия: откат", try String(contentsOf: a, encoding: .utf8), previous.sites)
+            }
+            let pending = PendingRestore(before: previous, applied: copy, project: "test")
+            try read.writeLists(to: a, excluding: b, previous: previous)
+            try "edited".write(to: b, atomically: true, encoding: .utf8)
+            check("копия: обнаружен конфликт", try !pending.undoLists(a, b))
+            eq("копия: возвращена своя запись", try String(contentsOf: a, encoding: .utf8), previous.sites)
+            eq("копия: ручная правка осталась", try String(contentsOf: b, encoding: .utf8), "edited")
+            copy.format = 99
+            check("неподдерживаемая версия", (try? PreferencesCopy.decode(JSONEncoder().encode(copy))) == nil)
+            copy = PreferencesCopy(sites: "bad/path", exclusions: "", favorites: [], hotkey: true)
+            check("проверка домена", (try? PreferencesCopy.decode(JSONEncoder().encode(copy))) == nil)
+            let measurement = Measurement(
+                result: CheckResult(name: "test", ok: false, kbps: 0, voice: false, pass: "2/4", media: "stalled"), excluded: "discord.com")
+            let saved = try JSONDecoder().decode(Measurement.self, from: JSONEncoder().encode(measurement))
+            eq("история: медиа", saved.result.media, "stalled")
+            eq("история: пропуски", saved.excluded, "discord.com")
+        } catch { check("копии", false, String(describing: error)) }
     }
 
     // status --json of the script
@@ -107,6 +221,16 @@ struct AppTests {
         eq("подбор: лучшая", run.best, "nfqws general")
         eq("подбор: без ошибки", run.error, nil)
         eq("подбор: частичная", run.results.last?.partial, true)
+        var single = CheckRun(target: "test")
+        single.apply(["event": "excluded", "hosts": "discord.com"])
+        single.apply(["event": "result", "name": "test", "voice": "-", "pass": "2/3", "media": "played", "passed": "www.youtube.com i.ytimg.com "])
+        eq("тест: без применения", single.best, nil)
+        eq("тест: VPN", single.excluded, "discord.com")
+        eq("тест: голос пропущен", single.results.first?.voiceTested, false)
+        eq("тест: видео", single.results.first?.media, "played")
+        eq("тест: неполный результат", single.results.first?.pass, "2/3")
+        eq("тест: доступные адреса", single.results.first?.passed, Set(["www.youtube.com", "i.ytimg.com"]))
+        eq("тест: старый формат без адресов", run.results.first?.passed, nil)
         var partly = CheckRun()
         partly.apply(["event": "finish", "best": "macos (ALT2)", "partial": "1"])
         check("подбор: лучшая открывает не всё", partly.best != nil && partly.partial)
@@ -162,6 +286,15 @@ struct AppTests {
         eq("проверка: цифра в начале", sentenceCapitalized("1 правило файрвола"), "1 правило файрвола")
         eq("проверка: пустая строка", sentenceCapitalized(""), "")
 
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: log) }
+        do {
+            let tail = "first\n" + String(repeating: "x", count: 262_138)
+            try Data(("old\n" + tail).utf8).write(to: log)
+            eq("журнал: строка на границе", JournalPage.tail(log.path).first, "first")
+            try Data(("old" + tail).utf8).write(to: log)
+            eq("журнал: пропуск неполной строки", JournalPage.tail(log.path).count, 1)
+        } catch { check("журнал: тестовый файл", false, error.localizedDescription) }
         let line = JournalPage.split("2026-12-09 14:11:03 start nfqws general")
         eq("журнал: время строки", line.time, "14:11:03")
         eq("журнал: текст строки", line.text, "start nfqws general")

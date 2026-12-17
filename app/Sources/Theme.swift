@@ -2,20 +2,15 @@ import SwiftUI
 
 /// Visual language: deep aurora gradient for "on", soft materials, continuous corners, rounded type
 enum Theme {
+    static let glow = Color(red: 0.02, green: 0.59, blue: 0.35)
+    static let ember = Color(red: 0.94, green: 0.39, blue: 0.07)
     static let aurora = LinearGradient(
-        colors: [Color(red: 0.18, green: 0.83, blue: 0.75), Color(red: 0.23, green: 0.51, blue: 0.96), Color(red: 0.55, green: 0.36, blue: 0.96)],
+        colors: [glow, Color(red: 0.35, green: 0.64, blue: 0.19), ember],
         startPoint: .topLeading, endPoint: .bottomTrailing)
-    /// the logo ribbon: aurora running into pink, as on the app icon
-    static let ribbon = LinearGradient(
-        colors: [
-            Color(red: 0.18, green: 0.86, blue: 0.78), Color(red: 0.24, green: 0.52, blue: 1.0),
-            Color(red: 0.58, green: 0.36, blue: 0.98), Color(red: 0.98, green: 0.36, blue: 0.62),
-        ],
-        startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let ribbon = LinearGradient(colors: auroraColors, startPoint: .topLeading, endPoint: .bottomTrailing)
     static let idle = LinearGradient(
         colors: [Color.gray.opacity(0.55), Color.gray.opacity(0.35)],
         startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let glow = Color(red: 0.23, green: 0.51, blue: 0.96)
     static let ok = Color(red: 0.19, green: 0.82, blue: 0.53)
     static let bad = Color(red: 1.0, green: 0.36, blue: 0.36)
     static let warn = Color(red: 1.0, green: 0.7, blue: 0.2)
@@ -24,8 +19,8 @@ enum Theme {
     static let rowRadius: CGFloat = 14
     static let panelRadius: CGFloat = 30
     static let auroraColors = [
-        Color(red: 0.18, green: 0.86, blue: 0.78), Color(red: 0.24, green: 0.52, blue: 1.0),
-        Color(red: 0.58, green: 0.36, blue: 0.98), Color(red: 0.98, green: 0.36, blue: 0.62),
+        Color(red: 0.06, green: 0.81, blue: 0.48), Color(red: 0.36, green: 0.84, blue: 0.24),
+        Color(red: 1.0, green: 0.68, blue: 0.12), Color(red: 1.0, green: 0.35, blue: 0.05),
     ]
     // the services' own colors
     static let youtube = Color(red: 1.0, green: 0.2, blue: 0.2)
@@ -99,6 +94,7 @@ struct HealthPill: View {
     let title: LocalizedStringKey
     let symbol: String
     let state: Health.State
+    var caution = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -118,7 +114,7 @@ struct HealthPill: View {
 
     private var detail: String {
         switch state {
-        case .ok(let s): s ?? L("работает")
+        case .ok(let s): s ?? L("Работает")
         case .fail: L("не работает")
         case .checking: L("проверка…")
         case .unknown: " "
@@ -128,7 +124,7 @@ struct HealthPill: View {
     @ViewBuilder private var indicator: some View {
         switch state {
         case .checking: Image(systemName: "ellipsis.circle.fill").symbolEffect(.pulse)
-        case .ok: Image(systemName: "checkmark.circle.fill").transition(.scale.combined(with: .opacity))
+        case .ok: Image(systemName: caution ? "minus.circle.fill" : "checkmark.circle.fill").transition(.scale.combined(with: .opacity))
         case .fail: Image(systemName: "xmark.circle.fill").transition(.scale.combined(with: .opacity))
         case .unknown: Image(systemName: "circle.dashed")
         }
@@ -136,7 +132,7 @@ struct HealthPill: View {
 
     private var tint: Color {
         switch state {
-        case .ok: Theme.ok
+        case .ok: caution ? Theme.warn : Theme.ok
         case .fail: Theme.bad
         default: .secondary
         }
@@ -154,7 +150,7 @@ struct KindBadge: View {
             .padding(.vertical, 2)
             .background(
                 kind == "Windows"
-                    ? AnyShapeStyle(Theme.aurora) : kind == Strategy.adaptiveKind ? AnyShapeStyle(Theme.ribbon) : AnyShapeStyle(Color.indigo.gradient),
+                    ? AnyShapeStyle(Theme.aurora) : kind == Strategy.adaptiveKind ? AnyShapeStyle(Theme.ribbon) : AnyShapeStyle(Theme.glow.gradient),
                 in: Capsule()
             )
             .foregroundStyle(.white)
@@ -243,8 +239,7 @@ extension View {
 
     /// the surface of cards: soft fill, hairline border, continuous corners
     func glassCard(hover: Bool = false) -> some View {
-        background(Color.primary.opacity(hover ? 0.07 : 0.045), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.primary.opacity(0.07)))
+        modifier(Surface(hover: hover))
     }
 }
 

@@ -9,6 +9,13 @@ struct ZapretApp: App {
     @State private var model = AppModel.shared
 
     init() {
+        if CommandLine.arguments.contains("--backup-settings") {
+            do {
+                model.status.project = try String(contentsOfFile: "/opt/zapret-macos/project", encoding: .utf8).trimmingCharacters(in: .newlines)
+                _ = try model.snapshotPreferences()
+                exit(0)
+            } catch { exit(1) }
+        }
         if CommandLine.arguments.contains("--check-integrity") { Integrity.commandLine() }
         if Snapshot.folder != nil {
             let m = model
@@ -18,7 +25,7 @@ struct ZapretApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuPanel().environment(model)
+            MenuPanel().environment(model).tint(Theme.glow)
         } label: {
             MenuBarLabel(running: model.status.running)
         }
@@ -26,7 +33,7 @@ struct ZapretApp: App {
 
         Window("zapret", id: "main") {
             MainView()
-                .environment(model)
+                .environment(model).tint(Theme.glow)
                 .frame(minWidth: 780, minHeight: 540)
         }
         .defaultSize(width: 1000, height: 720)
