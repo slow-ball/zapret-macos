@@ -41,11 +41,11 @@ wait_ci()
 			"completed success") echo "  ✓ $wf"; return 0 ;;
 			completed*)
 				jobs=$(retry gh run view "$id" -R $R --json jobs -q '.jobs[] | .name+"="+.conclusion')
-				if printf '%s\n' "$jobs" | grep -q '=failure$'; then
+				if printf '%s\n' "$jobs" | grep >/dev/null '=failure$'; then
 					die "$wf не прошёл: https://github.com/$R/actions/runs/$id"
 				fi
 				# Apple Silicon jobs GitHub never started don't hold a release: the rest must have passed
-				if ! printf '%s\n' "$jobs" | grep -vE '^e2e \(macos-(14|15|26)\)=' | grep -vq '=success$'; then
+				if ! printf '%s\n' "$jobs" | grep -vE '^e2e \(macos-(14|15|26)\)=' | grep -v >/dev/null '=success$'; then
 					echo "  ✓ $wf (без Apple Silicon: GitHub не дал раннеры)"
 					return 0
 				fi
@@ -79,15 +79,15 @@ branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" != main ] || die "запускать из ветки с работой, не из main"
 if ! git diff --quiet || ! git diff --cached --quiet; then die "есть незакоммиченные изменения"; fi
 [ "$(git config user.email)" = "346082081+slow-ball@users.noreply.github.com" ] || die "git: не та учётная запись"
-retry gh auth status 2>&1 | grep -A1 "account slow-ball" | grep -q "Active account: true" || die "gh: активен не slow-ball"
+retry gh auth status 2>&1 | grep -A1 "account slow-ball" | grep >/dev/null "Active account: true" || die "gh: активен не slow-ball"
 [ -f "${ZAPRET_RELEASE_KEY:-$HOME/.config/zapret-release/key}" ] || die "нет ключа подписи"
-retry gh secret list -R $R | grep -q '^PACK_KEY' || die "в репозитории нет секрета PACK_KEY для свежих стратегий"
+retry gh secret list -R $R | grep >/dev/null '^PACK_KEY' || die "в репозитории нет секрета PACK_KEY для свежих стратегий"
 grep -qx "## $v" CHANGELOG.md || die "в CHANGELOG.md нет раздела ## $v"
 grep -qx "## $v" CHANGELOG.en.md || die "в CHANGELOG.en.md нет раздела ## $v"
 retry git fetch -q origin
 # nothing personal in what goes out: no local paths, no foreign co-author lines
-if git log origin/main..HEAD --format='%B' | grep -qi '^co-authored-by:' ||
-	git diff origin/main..HEAD | grep -qF "$HOME"; then
+if git log origin/main..HEAD --format='%B' | grep >/dev/null -i '^co-authored-by:' ||
+	git diff origin/main..HEAD | grep >/dev/null -F "$HOME"; then
 	die "в коммитах ветки есть Co-Authored-By или локальный путь"
 fi
 tests/unit.sh </dev/null >/dev/null || die "модульные тесты не прошли"
@@ -113,7 +113,7 @@ last=$(retry gh release list -R $R --limit 100 --json tagName -q '.[].tagName' |
 tag=$(sed -n 's/^APPTAG=\([^ ]*\).*/\1/p' src/zapret.sh)
 built=""
 # a build of this very commit may be there from a stopped run
-if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep -qx "Сборка $v"; then
+if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep >/dev/null -x "Сборка $v"; then
 	built=1
 fi
 if [ -z "$built" ]; then
@@ -155,7 +155,7 @@ if [ -z "$state" ]; then
 	git tag -f "v$v"
 	retry git push -q origin "refs/tags/v$v"
 	awk -v h="## $v" '$0 == h { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > "$TMP/notes.md"
-	retry gh release create "v$v" -R $R -t "$v" -F "$TMP/notes.md" --draft >/dev/null
+	retry gh release create "v$v" -R $R -t "zapret $v" -F "$TMP/notes.md" --draft >/dev/null
 	state=draft
 fi
 # a draft from a stopped run is resumed only for this very commit: anything else would publish old files
@@ -163,7 +163,7 @@ if [ "$state" = draft ] && [ "$(git ls-remote origin "refs/tags/v$v" | cut -f1)"
 	die "черновик v$v — от другого коммита: удалить его и тег v$v на GitHub, затем запустить снова"
 fi
 if [ "$state" = draft ]; then
-	has() { gh release view "v$v" -R $R --json assets -q ".assets[] | select(.name == \"$1\" and .state == \"uploaded\") | .name" | grep -q .; }
+	has() { gh release view "v$v" -R $R --json assets -q ".assets[] | select(.name == \"$1\" and .state == \"uploaded\") | .name" | grep >/dev/null .; }
 	# a slow uplink takes minutes for the dmg: gh is given the time, retries only start it again
 	has zapret.dmg || retry gh release upload "v$v" -R $R "$TMP/zapret.dmg" --clobber
 	{ has "zapret-macos-$v.tar.gz" && has "zapret-macos-$v.tar.gz.sig"; } || retry build/release.sh "$v" </dev/null
