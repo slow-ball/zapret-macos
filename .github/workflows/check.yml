@@ -8,8 +8,7 @@ on:
 
 jobs:
   check:
-    # Intel: GitHub hands out Apple Silicon Macs to free accounts rarely at times; Check builds
-    # the engine and the app for both architectures anyway
+    # Engine and command-line tests on Intel.
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +41,11 @@ jobs:
           build/utunws.sh dist
           mkdir u && tar -xzf dist/utunws.tar.gz -C u
           build/check-nfqws.sh u/bin/utunws
+  app:
+    # SwiftUI can abort during Metal initialization on virtual Intel Macs.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
       - name: swift-format
         # the style is in .swift-format; `xcrun swift-format format -i -r app tests/AppTests.swift` fixes it
         run: xcrun swift-format lint --strict -r app/Sources app/Widget tests/AppTests.swift
