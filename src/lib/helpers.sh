@@ -173,6 +173,9 @@ engine_files_own()
 	done
 	# the Telegram proxy's, the same way: it runs as nobody
 	[ -f "$TG_STATE" ] && chown nobody "$TG_STATE"
+	if [ -f "$RT/telegram/secret" ]; then
+		chgrp admin "$RT/telegram/secret" && chmod 640 "$RT/telegram/secret"
+	fi
 	return 0
 }
 

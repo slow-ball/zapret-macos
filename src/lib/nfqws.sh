@@ -280,7 +280,7 @@ nfqws_conf()
 	esac
 	local g k s so n=0 f
 	g=$(game_mode)
-	rm -f "$RT"/lists/site-*.txt
+	if ! is_windows "$1"; then rm -f "$RT"/lists/site-*.txt; fi
 	{
 		if [ -s "$SITES" ] && [ "$(head -1 "$t")" != --flowseal-v2 ]; then
 			while IFS= read -r s; do

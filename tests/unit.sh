@@ -912,5 +912,24 @@ stage_fixture() (
 )
 check "обновление: отложенная установка и повторная проверка" stage_fixture
 
+profile_fixture() (
+	RT="$TMP/network"; CONF="$RT/nfqws.conf"; IFACE=en0; GATEWAY_MAC=a
+	mkdir -p "$RT/lists"; touch "$RT/autofix"
+	echo --ladder=1 > "$CONF"
+	echo rungs > "$RT/lists/ladder-rungs.txt"
+	echo 'example.org 1' > "$RT/lists/ladder.txt"
+	profile_enter && profile_remember || return 1
+	GATEWAY_MAC=b
+	profile_enter && [ ! -s "$RT/lists/ladder.txt" ] || return 1
+	echo 'example.org 2' > "$RT/lists/ladder.txt"
+	profile_remember || return 1
+	GATEWAY_MAC=a
+	profile_enter && grep -qx 'example.org 1' "$RT/lists/ladder.txt" || return 1
+	echo --flowseal-v2 > "$CONF"
+	GATEWAY_MAC=b
+	profile_enter && grep -qx 'example.org 1' "$RT/lists/ladder.txt"
+)
+check "профили: смена сети, возврат, ручной выбор" profile_fixture
+
 echo "unit: $passed прошло, $failed не прошло"
 [ $failed = 0 ]

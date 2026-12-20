@@ -58,7 +58,7 @@ struct SettingsPage: View {
             SettingsGroup(title: "Автоматически") {
                 SettingsRow(
                     symbol: "arrow.triangle.2.circlepath", tint: .orange, title: "Автопочинка",
-                    text: "Каждые 5 минут проверяет YouTube. Меняет стратегию только в режиме «Адаптивная»."
+                    text: "Проверяет YouTube каждые 5 минут. В адаптивном режиме запоминает настройки для каждой сети."
                 ) {
                     toggle(s.autofix) { v in Task { await model.setAutofix(v) } }
                 }
@@ -227,7 +227,7 @@ struct SettingsPage: View {
             Button("Удалить zapret и приложение", role: .destructive) { Task { await model.uninstallZapret(everything: true) } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Обход перестанет работать. «И приложение» — ещё и это приложение с папкой ~/zapret-macos в Корзину. Понадобится пароль.")
+            Text("Полное удаление сбросит настройки и отправит приложение, его данные и резервные копии в Корзину. Понадобится пароль.")
         }
     }
 

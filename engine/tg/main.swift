@@ -19,10 +19,18 @@ import Foundation
 
 // MARK: - main
 
+func proxyKey(_ value: String) -> [UInt8]? {
+    if value == "--local-key" {
+        guard let key = try? String(contentsOfFile: "/opt/zapret-macos/telegram/secret", encoding: .utf8) else { return nil }
+        return hexBytes(key.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    return hexBytes(value)
+}
 let args = CommandLine.arguments
 switch (args.count > 1 ? args[1] : "", args.count) {
+case ("key-file-support", 2): exit(0)
 case ("serve", 4), ("serve", 5):
-    guard let port = UInt16(args[2]), let secret = hexBytes(args[3]), secret.count == 16 else {
+    guard let port = UInt16(args[2]), let secret = proxyKey(args[3]), secret.count == 16 else {
         print("zapret-tg serve <port> <secret: 32 hex> [state]")
         exit(2)
     }
@@ -35,12 +43,13 @@ case ("paths", 2), ("paths", 3):
 case ("stun", 2):
     stun()
 case ("check", 5), ("check", 6):
-    guard let port = UInt16(args[3]), let secret = hexBytes(args[4]), secret.count == 16 else {
+    guard let port = UInt16(args[3]), let secret = proxyKey(args[4]), secret.count == 16 else {
         print("zapret-tg check <host> <port> <secret> [dc]")
         exit(2)
     }
     check(host: args[2], port: port, secret: secret, dc: args.count == 6 ? Int(args[5]) ?? 2 : 2)
 default:
-    print("zapret-tg serve <port> <secret: 32 hex> [state]\nzapret-tg check <host> <port> <secret> [dc]\nzapret-tg paths [dc]\nzapret-tg relays\nzapret-tg stun")
+    print(
+        "zapret-tg serve <port> <secret: 32 hex> [state]\nzapret-tg check <host> <port> <secret> [dc]\nzapret-tg paths [dc]\nzapret-tg relays\nzapret-tg stun")
     exit(2)
 }

@@ -66,7 +66,7 @@ pack_valid()
 	done < <(find "$d" -type f)
 	# no links, devices or other surprises
 	[ -z "$(find "$d" ! -type f ! -type d)" ] || return 1
-	awk -F'\t' 'NF != 2 || $1 !~ /^[a-z0-9-]+$/ { bad = 1 } END { exit bad }' "$d/nfqws/strategies.tsv"
+	awk -F'\t' 'NF != 2 || $1 !~ /^[a-z0-9-]+$/ || $2 !~ /^[A-Za-z0-9() _.-]+$/ || ids[$1]++ || names[$2]++ { bad = 1 } END { exit bad }' "$d/nfqws/strategies.tsv"
 }
 
 # the engine drops root before it reads the pack (droproot) and runs as nobody: every file of the pack
@@ -119,6 +119,23 @@ pack_recover()
 	rm -rf "$RT/pack.rejected" "$RT/pack.new"
 }
 
+# Keep the live catalog and its lists intact. Resolve candidate assets in a subshell.
+pack_preflight()
+(
+	local file name probe
+	probe=$(mktemp "$RT/.preflight.XXXXXX") || return 1
+	trap 'rm -f "$probe"' EXIT
+	nq_dir() { echo "$RT/pack.new/nfqws"; }
+	nq_tsv() { echo "$RT/pack.new/nfqws/strategies.tsv"; }
+	game_mode() { echo all; }
+	scope() { echo all; }
+	while IFS=$'\t' read -r file name || [ -n "$file" ]; do
+		[ "$(head -1 "$RT/pack.new/nfqws/strategies/$file.conf.in")" = --flowseal-v2 ] || return 1
+		nfqws_conf "nfqws $name" "$probe" && [ -s "$probe" ] &&
+			! grep -Eq '@[A-Z_]+@' "$probe" && nfqws_dry_run "$probe" || { log "pack: rejected $file"; return 1; }
+	done < "$RT/pack.new/nfqws/strategies.tsv"
+)
+
 pack_commit()
 {
 	local old stamp was active=0 mine theirs
@@ -129,6 +146,9 @@ pack_commit()
 	[ "$theirs" = "$mine" ] || newer "$theirs" "$mine" || return 1
 	if is_windows "$was"; then
 		cut -f2 "$RT/pack.new/nfqws/strategies.tsv" | grep -Fxq -- "${was#nfqws }" || return 1
+	fi
+	if [ -x "$RT/nfqws/bin/utunws" ]; then
+		pack_preflight || { echo "$stamp" > "$RT/pack-bad"; return 1; }
 	fi
 	running && active=1
 	rm -rf "$RT/pack.undo" "$RT/pack.rejected" || return 1

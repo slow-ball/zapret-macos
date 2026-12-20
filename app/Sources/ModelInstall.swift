@@ -70,9 +70,22 @@ extension AppModel {
         try? await SMAppService.mainApp.unregister()
         if everything {
             var items = [Bundle.main.bundleURL]
-            if !status.project.isEmpty { items.append(URL(fileURLWithPath: status.project)) }
-            _ = try? await NSWorkspace.shared.recycle(items)
-            NSApp.terminate(nil)
+            let fm = FileManager.default
+            let support = URL.applicationSupportDirectory.appendingPathComponent("zapret-macos")
+            let bundled = support.appendingPathComponent("project")
+            if URL(fileURLWithPath: status.project).standardizedFileURL.path == bundled.path && fm.fileExists(atPath: bundled.path) { items.append(bundled) }
+            for name in ["YouTube.log", "backups"] {
+                let file = support.appendingPathComponent(name)
+                if fm.fileExists(atPath: file.path) { items.append(file) }
+            }
+            do {
+                _ = try await NSWorkspace.shared.recycle(items)
+                if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+                let widget = fm.homeDirectoryForCurrentUser.appendingPathComponent(
+                    "Library/Containers/com.zapret-macos.app.widget/Data/Library/Application Support/status.json")
+                if fm.fileExists(atPath: widget.path) { try fm.removeItem(at: widget) }
+                NSApp.terminate(nil)
+            } catch { show(error.localizedDescription) }
         } else {
             status = Status()
             show(L("zapret удалён"))

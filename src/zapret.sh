@@ -126,6 +126,7 @@ log()  { echo "$(date '+%F %T') $*" >> "$LOG"; }
 # shellcheck source=lib/hosts.sh
 . "$SRC/lib/hosts.sh"
 # shellcheck source=lib/service.sh
+. "$SRC/lib/profiles.sh"
 . "$SRC/lib/service.sh"
 # shellcheck source=lib/app.sh
 . "$SRC/lib/app.sh"

@@ -140,7 +140,10 @@ bool macsend_packet(sa_family_t family, const void *packet, size_t length)
 		ip4_fix_checksum(ip);
 	}
 	size_t frame_length = ETHER_HDR_LEN + length;
-	return write(bpf_fd, frame, frame_length) == (ssize_t)frame_length;
+	ssize_t written;
+	do { written = write(bpf_fd, frame, frame_length); } while (written < 0 && errno == EINTR);
+	if (written >= 0 && (size_t)written != frame_length) errno = EIO;
+	return written == (ssize_t)frame_length;
 }
 
 #endif

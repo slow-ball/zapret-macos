@@ -76,7 +76,7 @@ cmd_start()
 	fi
 	set_autostart $auto
 	# the Telegram proxy is on but its service is gone, or is one of an older release: set it up again
-	if telegram_on && { ! telegram_running || ! grep -qF "$TG_STATE" "$TG_PLIST" 2>/dev/null; }; then
+	if telegram_on && { ! telegram_running || ! telegram_service_current; }; then
 		cmd_telegram on >/dev/null
 	fi
 	if [ $started = 0 ]; then

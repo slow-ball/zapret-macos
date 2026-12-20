@@ -1,6 +1,16 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Проверки за 7 дней": "Checks over 7 days",
+"Сбоев %lld из %lld": "%lld failures out of %lld",
+"Средняя скорость загрузки и доля успешных проверок без VPN.": "Average download speed and successful checks without VPN.",
+"Нет ответа от движка. Повторите проверку состояния.": "Engine unavailable. Check its status again.",
+"YouTube ограничил запросы. Повторите проверку через минуту.": "YouTube rate limited requests. Try again in a minute.",
+"Сайт доступен, но видео не загрузилось. Проверьте видеопоток ниже.": "The site is available but the video failed. Test the stream below.",
+"Чат доступен. Для проверки голоса попробуйте другую сеть.": "Chat is available. Try voice on another network.",
+"Сравните результаты с другой стратегией во вкладке «Стратегии».": "Compare another strategy in Strategies.",
+"Проверяет YouTube каждые 5 минут. В адаптивном режиме запоминает настройки для каждой сети.": "Checks YouTube every 5 minutes. Adaptive mode remembers settings for each network.",
+
 "Не удалось переключиться. Работает прежняя стратегия.": "Switch failed. The previous strategy is still active.",
 "Связь за сутки": "Last 24 hours",
 "Отчёт ZIP": "Export ZIP",
@@ -200,7 +210,6 @@ EN = {
 "Исключения": "Exclusions",
 "Исправить": "Fix",
 "Исходный код": "Source code",
-"Каждые 5 минут проверяет YouTube. Меняет стратегию только в режиме «Адаптивная».": "Checks YouTube every 5 minutes. Only switches strategies in Adaptive mode.",
 "Как Game Filter в Windows-версии: порты 1024–65535 серверов игр": "Like Game Filter in the Windows version: ports 1024–65535 of game servers",
 "Какие сайты обрабатывает zapret и что делать, если какой-то не открывается.": "Which sites zapret handles, and what to do if one doesn't open.",
 "Кнопки «Исправить» — рядом с проблемами": "Fix buttons are next to the problems",
@@ -240,7 +249,7 @@ EN = {
 "Обновления не проверялись": "Not checked for updates yet",
 "Обновлено": "Updated",
 "Обрабатываются в любом режиме, вместе с YouTube и Discord": "Handled in every mode, along with YouTube and Discord",
-"Обход перестанет работать. «И приложение» — ещё и это приложение с папкой ~/zapret-macos в Корзину. Понадобится пароль.": "The bypass stops working. “And the app” also moves this app and the ~/zapret-macos folder to the Trash. Your password will be needed.",
+"Полное удаление сбросит настройки и отправит приложение, его данные и резервные копии в Корзину. Понадобится пароль.": "Full removal resets preferences and moves the app, its data and backups to the Trash. A password is required.",
 "Обход работает сразу после включения мака": "The bypass works right after the Mac starts",
 "Около 15 секунд": "About 15 seconds",
 "Он открывается и без обхода — если в браузере не работает, дело не в провайдере: попробуйте перезапустить браузер.": "It opens without a bypass too — if the browser can't open it, it isn't the provider: try restarting the browser.",

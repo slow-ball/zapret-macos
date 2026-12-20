@@ -10,6 +10,8 @@
 
 RT=/opt/zapret-macos
 CONF=${1:-$RT/nfqws.conf}
+# shellcheck source=src/lib/profiles.sh
+. "$RT/lib/profiles.sh"
 ENGINE=$RT/nfqws/bin/utunws
 ANCHOR=com.apple/zapret-macos
 TOKEN_FILE=/var/run/zapret-macos.pf-token
@@ -99,6 +101,7 @@ detect_net || exit 75
 start_engine()
 {
 	local i=0
+	if [ "$ZAPRET_NO_V6" != 1 ]; then profile_enter; fi
 	# smart mode: the engine also reads the replies of servers, and sees the provider's resets and
 	# redirects (engine/nfq/macrecv.c); not for strategy tests
 	local inbound=0
@@ -225,6 +228,7 @@ renet()
 	echo "$(date '+%F %T') сеть сменилась: $IFACE, шлюз $GATEWAY" >&2
 }
 
+net_ticks=0
 while true; do
 	if [ $RELOAD = 1 ]; then RELOAD=0; reload; fi
 	if [ $RENET = 1 ]; then RENET=0; renet; fi
@@ -232,8 +236,15 @@ while true; do
 	# in the background: a signal interrupts wait, not sleep
 	sleep 2 &
 	wait $!
-	if [ "$(route_get | awk '/interface:/{print $2; exit}')" != "$IFACE" ] ||
-		[ "$(route_get | awk '/gateway:/{print $2; exit}')" != "$GATEWAY" ]; then
+	# A different router can have the same default address on the same Wi-Fi interface.
+	net_ticks=$((net_ticks + 1))
+	net=$(route_get)
+	if [ "$(awk '/interface:/{print $2; exit}' <<< "$net")" != "$IFACE" ] ||
+		[ "$(awk '/gateway:/{print $2; exit}' <<< "$net")" != "$GATEWAY" ]; then
 		renet
+	elif [ "$net_ticks" -ge 5 ]; then
+		net_ticks=0
+		mac=$(/usr/sbin/arp -n "$GATEWAY" 2>/dev/null | awk '/ at /{print $4; exit}')
+		case "$mac" in *:*:*:*:*:*) [ "$mac" = "$GATEWAY_MAC" ] || renet ;; esac
 	fi
 done

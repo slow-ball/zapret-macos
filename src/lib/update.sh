@@ -190,6 +190,10 @@ cmd_uninstall()
 	# --yes: confirmed elsewhere (the app asks itself)
 	[ "$1" = --yes ] || read -r -p "$(msg "Удалить zapret полностью (службы, правила файрвола, %s)? [y/N] " "$RT")" a
 	case "$a" in y|Y) ;; *) return ;; esac
+	if grep -Fxq "$HOSTS_OPEN" "$HOSTS_FILE"; then
+		hosts_write </dev/null || return 1
+		dscacheutil -flushcache
+	fi
 	rm -f "$RT/autofix" "$RT/autoupdate"
 	background_job off
 	nfqws_stop
@@ -198,6 +202,8 @@ cmd_uninstall()
 	rm -f "$TG_PLIST"
 	# the DNS for neural networks would stay in the system without the app that switches it off
 	dns_remove_ours
+	if running || telegram_running || launchctl print "system/$WD_LABEL" >/dev/null 2>&1; then return 1; fi
+	rm -f /var/run/zapret-macos.nfqws-{game,ipv6,waiting} "$LOG" "$NQ_LOG" /var/log/zapret-macos-telegram.log
 	rm -f /etc/sudoers.d/zapret-macos
 	rm -rf "$RT"
 	ok "zapret удалён. Папку проекта можно удалить вручную."

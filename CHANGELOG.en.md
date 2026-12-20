@@ -2,6 +2,12 @@
 
 ## 1.0.7
 
+- Adaptive mode remembers settings for different networks.
+- Quick access to favorite strategies in the menu bar.
+- Weekly check statistics and diagnostic tips.
+- Full strategy pack validation before updates.
+- Improved handling of network errors in the engine.
+
 - Fixed hangs when stopping zapret or changing strategies.
 - If a new strategy fails to start, zapret restores the previous one.
 - Independent YouTube, Discord and voice checks.

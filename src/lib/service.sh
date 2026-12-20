@@ -366,6 +366,7 @@ watchdog_run()
 		rm -f "$RT/watchdog.fails"
 		touch "$RT/watchdog-health"
 		if ! adaptive_on; then current > "$RT/last-good"; return 0; fi
+		profile_remember
 		auto_learn
 		auto_ladder_speed
 		auto_ladder_tune
@@ -523,6 +524,7 @@ cmd_reset()
 {
 	need_root reset "$@"
 	installed || die "zapret не установлен. Запустить zapret.command"
+	rm -rf "$RT/network-profiles"
 	rm -f "$WORKED" "$SITES" "$SITES_TESTED" "$DSTRATS" "$RT/scope" "$RT/game" "$RT/skip-version" "$RT/watchdog.fails"
 	[ -f "$AUTO_LIST" ] && : > "$AUTO_LIST"
 	[ -f "$AUTO_WHY" ] && : > "$AUTO_WHY"

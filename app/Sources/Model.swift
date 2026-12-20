@@ -387,8 +387,10 @@ final class AppModel {
     func capture(_ run: CheckRun) {
         guard !demo, !run.cancelled, run.error == nil || !run.results.isEmpty else { return }
         let batch = run.results.map { Measurement(result: $0, excluded: run.excluded) }
-        measurements = Array((batch + measurements).prefix(200))
-        LocalRecord.save(measurements, "checks")
+        if !status.vpn {
+            measurements = Array((batch + measurements).filter { $0.date > Date().addingTimeInterval(-604800) }.prefix(4096))
+            LocalRecord.save(measurements, "checks")
+        }
         if status.running, !status.vpn, let match = batch.last(where: { $0.result.name == status.strategy }) {
             mediaEvidence = match
         }

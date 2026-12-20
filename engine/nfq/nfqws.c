@@ -416,7 +416,9 @@ static bool flow_send(const char *iface, sa_family_t family, const void *packet,
 	{
 		uint32_t af = htonl(family);
 		struct iovec parts[] = {{ &af, sizeof(af) }, { (void *)packet, len }};
-		return writev(flow_utun, parts, 2) == (ssize_t)(sizeof(af) + len);
+		ssize_t written;
+		do { written = writev(flow_utun, parts, 2); } while (written < 0 && errno == EINTR);
+		return written == (ssize_t)(sizeof(af) + len);
 	}
 	return macsend_packet(family, packet, len);
 }
@@ -439,7 +441,9 @@ static uint8_t mac_process(uint32_t *mark, const char *in, const char *out, uint
 	uint8_t verdict = flow_process(in, out, packet, *len, flow_modified, &modified_len);
 	if ((verdict & VERDICT_MASK) == VERDICT_MODIFY)
 	{
-		if (modified_len > 65535) return VERDICT_DROP;
+		if (modified_len > 65535 || modified_len < 20 ||
+		    (flow_modified[0] >> 4) != (packet[0] >> 4) ||
+		    ((packet[0] >> 4) == 6 && modified_len < 40)) return VERDICT_DROP;
 		memcpy(packet, flow_modified, modified_len);
 		*len = modified_len;
 	}
@@ -521,6 +525,8 @@ static int utun_main(void)
 		fclose(Fpid);
 	}
 
+	bool pending_capture = false;
+	unsigned int pressure = 0;
 	flow_utun = fd;
 	strlcpy(flow_utun_name, ifname, sizeof(flow_utun_name));
 	if (!start_flow_rules()) { close(fd); macrecv_close(); return 1; }
@@ -533,7 +539,9 @@ static int utun_main(void)
 			FD_ZERO(&fdset);
 			FD_SET(fd, &fdset);
 			FD_SET(inbound, &fdset);
-			if (select((fd > inbound ? fd : inbound) + 1, &fdset, NULL, NULL, NULL) < 0)
+			// pcap may still have buffered frames even when its fd is no longer readable.
+			struct timeval immediate = {0, 0};
+			if (select((fd > inbound ? fd : inbound) + 1, &fdset, NULL, NULL, pending_capture ? &immediate : NULL) < 0)
 			{
 				if (errno == EINTR) continue;
 				DLOG_PERROR("select");
@@ -541,12 +549,15 @@ static int utun_main(void)
 				macrecv_close();
 				return 1;
 			}
-			if (FD_ISSET(inbound, &fdset))
+			if (pending_capture || FD_ISSET(inbound, &fdset))
 			{
 				// copies of what the system delivers: only seen, never sent on
-				ssize_t got;
-				while ((got = macrecv_packet(frame, sizeof(frame))) > 0)
+				// Bound each pass so ACKs and new requests get time under sustained inbound load.
+				ssize_t got = 0;
+				unsigned int batch = 0;
+				while (batch < 32 && (got = macrecv_packet(frame, sizeof(frame))) > 0)
 				{
+					batch++;
 					size_t len = (size_t)got;
 					uint8_t version = frame[0] >> 4;
 					if (version != 4 && version != 6) continue;
@@ -555,6 +566,7 @@ static int utun_main(void)
 					DLOG("\npacket: len=%zu inbound %s\n", len, physical_iface);
 					mac_process(&mark, physical_iface, ifname, frame, &len);
 				}
+				pending_capture = batch == 32;
 				if (got < 0)
 				{
 					DLOG_ERR("incoming packets stopped, auto hostlist sees only outgoing ones\n");
@@ -577,7 +589,7 @@ static int utun_main(void)
 		uint8_t *packet = frame + 4;
 		size_t len = (size_t)rd - 4;
 		uint8_t version = packet[0] >> 4;
-		if (version != 4 && version != 6) continue;
+		if ((version != 4 || len < 20) && (version != 6 || len < 40)) continue;
 
 		ReloadCheck();
 		uint32_t mark = 0;
@@ -596,10 +608,17 @@ static int utun_main(void)
 					extract_endpoints(NULL, (const struct ip6_hdr *)packet, NULL, NULL, NULL, &dst);
 				if (!rawsend((const struct sockaddr *)&dst, mark, physical_iface, packet, len))
 				{
+					// Do not tear down every connection on one full transmit queue.
+					if ((errno == ENOBUFS || errno == EAGAIN) && ++pressure <= 8)
+					{
+						if (pressure == 1) DLOG_ERR("BPF: transmit queue full\n");
+						break;
+					}
 					DLOG_PERROR("BPF reinject");
 					close(fd);
 					return 1;
 				}
+				pressure = 0;
 				break;
 			}
 			default:

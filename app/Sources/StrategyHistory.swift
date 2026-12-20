@@ -19,6 +19,7 @@ struct RecentChecks: View {
                         }.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     if expanded {
+                        WeeklyStats()
                         CheckComparison()
                         if !lines.isEmpty {
                             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in

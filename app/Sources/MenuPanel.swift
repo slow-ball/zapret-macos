@@ -29,6 +29,21 @@ struct MenuPanel: View {
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
                 strategyMenu
+                if !model.favoriteStrategies.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "star.fill").foregroundStyle(Theme.glow)
+                        ForEach(Array(model.favoriteStrategies.prefix(2))) { s in
+                            Button {
+                                Task { await model.start(s) }
+                            } label: {
+                                Text(s.title).font(.system(size: 11, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 5)
+                                    .background(Color.primary.opacity(0.07), in: Capsule())
+                            }.buttonStyle(.plain).disabled(
+                                model.busy || model.check?.finished == false || model.deep?.finished == false
+                                    || (s.name == model.status.strategy && model.status.running))
+                        }
+                    }
+                }
                 telegramRow
                 dnsRow
                 actions

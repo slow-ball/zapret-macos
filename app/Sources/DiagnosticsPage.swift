@@ -18,6 +18,16 @@ struct DiagnosticsPage: View {
         LazyVStack(alignment: .leading, spacing: 24) {
             PageHeader(title: "Проверка", subtitle: "zapret проверит себя, сеть и браузеры. Если что-то не так — рядом будет кнопка, чтобы исправить.")
             summary
+            if let advice = model.connectionAdvice {
+                Card {
+                    HStack {
+                        Label(advice, systemImage: "lightbulb").font(.callout)
+                        Spacer()
+                        Button("Проверить") { Task { if await model.refreshStatus() { await model.recheckServices() } } }.disabled(
+                            model.busy || model.videoTask != nil)
+                    }
+                }
+            }
             NextFix()
             IntegrityCard()
             DisclosureGroup("Проверить загрузку видео YouTube") {

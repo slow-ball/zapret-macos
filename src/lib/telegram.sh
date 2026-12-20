@@ -32,9 +32,24 @@ telegram_reachable()
 flowseal_tg_running() { pgrep -qx TgWsProxy; }
 
 # the whole path: a handshake like Telegram Desktop's through the proxy, an answer from Telegram
+telegram_service_current()
+{
+	grep -qF "$TG_STATE" "$TG_PLIST" 2>/dev/null || return 1
+	if "$TG_BIN" key-file-support >/dev/null 2>&1; then
+		grep -qF -- '--local-key' "$TG_PLIST"
+	else
+		! grep -qF -- '--local-key' "$TG_PLIST"
+	fi
+}
+
+telegram_key_arg()
+{
+	if "$TG_BIN" key-file-support >/dev/null 2>&1; then echo --local-key; else cat "$RT/telegram/secret"; fi
+}
+
 telegram_test()
 {
-	"$TG_BIN" check 127.0.0.1 "$(telegram_port)" "$(cat "$RT/telegram/secret")" 2
+	"$TG_BIN" check 127.0.0.1 "$(telegram_port)" "$(telegram_key_arg)" 2
 }
 
 # the proxy is our own (engine/tg, zapret-tg): it comes with the engine, checked by the same pinned checksum
@@ -121,7 +136,7 @@ cmd_telegram()
 			sync_runtime
 			# a service of an older release has no state file: it is set up again
 			if telegram_on && telegram_running && launchctl print system/$TG_LABEL >/dev/null 2>&1 &&
-				grep -qF "$TG_STATE" "$TG_PLIST" 2>/dev/null; then
+				telegram_service_current; then
 				ok "прокси для Telegram уже работает: 127.0.0.1:%s" "$(telegram_port)"
 				return 0
 			fi
@@ -131,7 +146,11 @@ cmd_telegram()
 			# one secret for good: Telegram keeps the proxy it was given. made from this Mac's own id, so a
 			# reinstall gives the same one and the proxy Telegram has keeps working
 			[ -s "$d/secret" ] || telegram_secret > "$d/secret"
-			chmod 644 "$d/secret"
+			chgrp admin "$d/secret" && chmod 640 "$d/secret" || return 1
+			if [ "$(telegram_key_arg)" = --local-key ]; then
+				chmod -N "$d/secret" 2>/dev/null
+				chmod +a "user:nobody allow read" "$d/secret" || return 1
+			fi
 			# the first free port of 1443-1453: another proxy (Flowseal's app) may hold 1443.
 			# bootout returns before the job is gone, and bootstrap of a job still there fails
 			launchctl bootout system/$TG_LABEL 2>/dev/null
@@ -151,7 +170,7 @@ cmd_telegram()
 <dict>
 	<key>Label</key><string>$TG_LABEL</string>
 	<key>ProgramArguments</key><array>
-		<string>$TG_BIN</string><string>serve</string><string>$(cat "$d/port")</string><string>$(cat "$d/secret")</string>
+		<string>$TG_BIN</string><string>serve</string><string>$(cat "$d/port")</string><string>$(telegram_key_arg)</string>
 		<string>$TG_STATE</string>
 	</array>
 	<key>UserName</key><string>nobody</string>
@@ -162,6 +181,7 @@ cmd_telegram()
 </dict>
 </plist>
 EOF
+			chmod 600 "$TG_PLIST" || return 1
 			launchctl bootstrap system "$TG_PLIST" || die "Не удалось запустить прокси"
 			touch "$d/on"
 			# the process appears before it listens on the port
