@@ -114,7 +114,7 @@ final class AppModel {
 
     var asleep = false
     var offline: Bool { previousPath?.status == .unsatisfied }
-    private var statusRequest: Task<Void, Never>?
+    private var statusRequest: Task<Bool, Never>?
     private var pollingClients = Set<String>()
     private var stoppedSince: Date?
     private var stoppedNotified = false
@@ -196,20 +196,28 @@ final class AppModel {
         await checkHealth(force: true)
     }
 
-    func refreshStatus() async {
-        guard installed, !demo, !asleep else { return }
-        if let request = statusRequest { await request.value; return }
+    @discardableResult
+    func refreshStatus(afterCommand: Bool = false) async -> Bool {
+        guard installed, !demo, !asleep else { return false }
+        if let request = statusRequest {
+            let result = await request.value
+            // A poll started before the command finished may still report the old state.
+            if !afterCommand { return result }
+            if let newer = statusRequest { return await newer.value }
+        }
         let request = Task {
             defer { statusRequest = nil }
             let r = await Shell.run(["status", "--json"])
-            if let s = try? JSONDecoder().decode(Status.self, from: Data(r.out.utf8)), s != status {
+            guard r.ok, let s = try? JSONDecoder().decode(Status.self, from: Data(r.out.utf8)) else { return false }
+            if s != status {
                 notifyChanges(from: status, to: s)
                 status = s
                 updateWidget()
             }
+            return true
         }
         statusRequest = request
-        await request.value
+        return await request.value
     }
 
     // MARK: Network recovery and polling

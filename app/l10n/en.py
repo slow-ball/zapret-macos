@@ -202,6 +202,8 @@ EN = {
 "Сначала проверит знакомые стратегии. Запустит короткое видео YouTube без звука и проверит голос Discord.": "Tries previous strategies first. Plays a short muted YouTube video and checks Discord voice.",
 "Не запущен": "Not running",
 "Не отвечает": "Not answering",
+"Команда не ответила вовремя": "The command timed out",
+"Не удалось проверить состояние zapret": "Could not check zapret status",
 "Не получилось": "Didn't work",
 "Не получилось вернуть версию": "Couldn't go back",
 "Не получилось обновить": "Couldn't update",

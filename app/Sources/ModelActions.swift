@@ -6,7 +6,7 @@ extension AppModel {
     /// the project's script runs once with the password dialog and installs it
     @discardableResult
     func privileged(_ args: [String], success: String? = nil) async -> Bool {
-        guard check?.finished != false else { return false }
+        guard !busy, check?.finished != false, deep?.finished != false else { return false }
         lastAction = Date()
         busy = true
         defer { busy = false }
@@ -14,7 +14,13 @@ extension AppModel {
         if r.needsPassword {
             r = await Shell.admin(Shell.script, args)
         }
-        await refreshStatus()
+        let confirmed = await refreshStatus(afterCommand: true)
+        if r.timedOut || (r.ok && !confirmed) {
+            let message = r.timedOut ? r.err : L("Не удалось проверить состояние zapret")
+            record(message + " · " + (args.first ?? ""))
+            show(message)
+            return false
+        }
         if r.ok {
             if let success { show(success) }
         } else {
@@ -24,19 +30,20 @@ extension AppModel {
     }
 
     func toggle() async {
+        guard !busy else { return }
         cancelRecovery()
         if status.running {
-            await privileged(["stop"], success: L("zapret остановлен"))
+            guard await privileged(["stop"], success: L("zapret остановлен")) else { return }
         } else {
-            await privileged(["start"], success: L("zapret запущен"))
+            guard await privileged(["start"], success: L("zapret запущен")) else { return }
         }
         await checkHealth(force: true)
     }
 
     func start(_ s: Strategy) async {
+        guard !busy else { return }
         cancelRecovery()
-        guard check?.finished != false else { return }
-        await privileged(["start", s.name], success: L("Включена \(s.title)"))
+        guard await privileged(["start", s.name], success: L("Включена \(s.title)")) else { return }
         await checkHealth(force: true)
     }
 

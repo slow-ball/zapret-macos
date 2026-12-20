@@ -11,6 +11,7 @@ enum Shell {
         let out: String
         let err: String
         var ok: Bool { status == 0 }
+        var timedOut: Bool { status == -2 }
         /// sudo has no rule for us yet: the root copy is older than the app
         var needsPassword: Bool { err.contains("password is required") || err.contains("a terminal is required") }
     }
@@ -49,24 +50,65 @@ enum Shell {
     }
 
     static func run(_ args: [String], root: Bool = false) async -> Output {
-        await Task.detached(priority: .userInitiated) {
-            let p = process(args, root: root)
-            let out = Pipe(), err = Pipe()
-            p.standardOutput = out
-            p.standardError = err
-            do { try p.run() } catch {
-                return Output(status: -1, out: "", err: error.localizedDescription)
+        let timeout: TimeInterval?
+        switch args.first {
+        case "status": timeout = 6
+        case "stop": timeout = 30
+        // The script may wait for a background search, reload, then do a cold start.
+        case "start": timeout = 65
+        default: timeout = nil
+        }
+        return await execute(process(args, root: root), timeout: timeout)
+    }
+
+    // A child of the script may keep stdout or stderr open after the command exits.
+    // Anonymous files let us wait for the command itself, without waiting for pipe EOF.
+    private static func scratch() throws -> FileHandle {
+        var path = Array((NSTemporaryDirectory() + "/zapret-command.XXXXXX").utf8CString)
+        let fd = mkstemp(&path)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        unlink(path)
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    static func execute(_ p: Process, timeout: TimeInterval?, input: String? = nil) async -> Output {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let out = try scratch(), err = try scratch()
+                    defer { try? out.close(); try? err.close() }
+                    p.standardOutput = out
+                    p.standardError = err
+                    if let input {
+                        let source = try scratch()
+                        try source.write(contentsOf: Data(input.utf8))
+                        try source.seek(toOffset: 0)
+                        p.standardInput = source
+                    } else {
+                        p.standardInput = FileHandle.nullDevice
+                    }
+                    let done = DispatchSemaphore(value: 0)
+                    p.terminationHandler = { _ in done.signal() }
+                    try p.run()
+                    if done.wait(timeout: timeout.map { .now() + $0 } ?? .distantFuture) == .timedOut {
+                        if p.isRunning { p.terminate() }
+                        if done.wait(timeout: .now() + 1) == .timedOut, p.isRunning {
+                            kill(p.processIdentifier, SIGKILL)
+                        }
+                        continuation.resume(returning: Output(status: -2, out: "", err: L("Команда не ответила вовремя")))
+                        return
+                    }
+                    func read(_ file: FileHandle) throws -> String {
+                        try file.seek(toOffset: 0)
+                        return String(decoding: try file.readToEnd() ?? Data(), as: UTF8.self)
+                    }
+                    let result = try Output(status: p.terminationStatus, out: read(out), err: read(err))
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(returning: Output(status: -1, out: "", err: error.localizedDescription))
+                }
             }
-            // read both pipes before waiting: a full pipe would block the script
-            async let o = out.fileHandleForReading.readToEnd()
-            let e = (try? err.fileHandleForReading.readToEnd()) ?? nil
-            let od = (try? await o) ?? nil
-            p.waitUntilExit()
-            return Output(
-                status: p.terminationStatus,
-                out: String(decoding: od ?? Data(), as: UTF8.self),
-                err: String(decoding: e ?? Data(), as: UTF8.self))
-        }.value
+        }
     }
 
     /// Runs as root and hands every output line over as it comes (check --json)
@@ -115,6 +157,12 @@ enum Shell {
         if Snapshot.folder != nil { return Output(status: 1, out: "", err: "нужен пароль администратора") }
         let command = "cd / && " + ([script] + args).map(quote).joined(separator: " ")
         let source = "do shell script \(appleString(command)) with administrator privileges"
+        if args.first == "start" || args.first == "stop" {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-"]
+            return await execute(p, timeout: 120, input: source)
+        }
         return await Task.detached(priority: .userInitiated) {
             var error: NSDictionary?
             let result = NSAppleScript(source: source)?.executeAndReturnError(&error)

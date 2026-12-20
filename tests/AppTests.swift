@@ -19,7 +19,7 @@ struct AppTests {
     }
 
     @MainActor
-    static func main() {
+    static func main() async {
         // Initialize AppKit on the main thread before constructing the SwiftUI model.
         _ = NSApplication.shared
         eq("виджет: страница без видео", AppModel.playbackStatus(page: .ok(nil), media: "unknown"), nil)
@@ -43,6 +43,7 @@ struct AppTests {
         check("плеер: новая шкала времени", !tracker.needsRestart(at: 73))
         check("плеер: нет первого кадра", PlaybackTracker().needsRestart(at: 30))
         reliability()
+        await commandChecks()
         backupChecks()
         status()
         strategies()
@@ -54,6 +55,25 @@ struct AppTests {
         report()
         print("app: \(passed) прошло, \(failed) не прошло")
         exit(failed == 0 ? 0 : 1)
+    }
+
+    @MainActor
+    static func commandChecks() async {
+        func run(_ script: String, timeout: TimeInterval = 2) async -> Shell.Output {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", script]
+            return await Shell.execute(process, timeout: timeout)
+        }
+
+        let child = await run("sleep 4 & echo done")
+        check("потомок не задерживает завершение", child.ok && child.out == "done\n")
+        let large = await run("head -c 262144 /dev/zero >&2; head -c 262144 /dev/zero")
+        check("оба потока больше буфера", large.ok && large.out.utf8.count == 262144 && large.err.utf8.count == 262144)
+        let stalled = await run("exec sleep 10", timeout: 0.15)
+        check("зависшая команда", stalled.timedOut && !stalled.ok)
+        let next = await run("echo retry; echo error >&2; exit 7")
+        check("следующая команда после таймаута", next.status == 7 && next.out == "retry\n" && next.err == "error\n")
     }
 
     @MainActor
