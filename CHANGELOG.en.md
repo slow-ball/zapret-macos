@@ -2,6 +2,9 @@
 
 ## 1.0.7
 
+- YouTube TCP window adjustment is on by default for Windows strategies.
+- Adaptive mode accounts for failures and speed fluctuations.
+- The Telegram proxy closes stalled connections individually.
 - Adaptive mode remembers settings for different networks.
 - Quick access to favorite strategies in the menu bar.
 - Weekly check statistics and diagnostic tips.

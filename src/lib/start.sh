@@ -135,13 +135,22 @@ cmd_scope()
 # QUIC can't be measured (curl of macOS has none); over TCP the ladder measures and tunes it: QUIC to the video
 # servers is dropped, the browser falls back to TCP at once
 video_quic() { [ ! -f "$RT/video-tcp" ]; }
-video_window() { [ -f "$RT/video-window" ]; }
+# Previous builds used absence for both "off" and "never configured".
+video_window() { [ ! -f "$RT/video-window-off" ]; }
+set_video_window()
+{
+	case "$1" in
+		window-on) touch "$RT/video-window" && rm -f "$RT/video-window-off" ;;
+		window-off) touch "$RT/video-window-off" && rm -f "$RT/video-window" ;;
+		*) return 1 ;;
+	esac
+}
 cmd_video()
 {
 	case "$1" in
 		window-on | window-off)
 			need_root video "$@"
-			if [ "$1" = window-on ]; then touch "$RT/video-window"; else rm -f "$RT/video-window"; fi
+			set_video_window "$1" || return 1
 			if running && is_windows "$(current)"; then cmd_start; fi
 			return ;;
 		tcp) need_root video "$@"; mkdir -p "$RT"; touch "$RT/video-tcp" ;;

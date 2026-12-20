@@ -471,6 +471,7 @@ static void auto_hostlist_failed(struct desync_profile *dp, const char *hostname
 			DLOG_ERR("HostFailPoolAdd: out of memory\n");
 			return;
 		}
+		if (dp->ladder_group == LADDER_TCP) ladder_sample(hostname, dp->ladder_rung, 0, 1000);
 		fail_counter->counter++;
 		DLOG("ladder (profile %d, rung %d) : %s : fail counter %d/%d\n", dp->n, dp->ladder_rung, site, fail_counter->counter, threshold);
 		if (fail_counter->counter >= threshold)

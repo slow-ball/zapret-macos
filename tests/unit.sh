@@ -68,8 +68,12 @@ check "без игр: нет игровых портов" lacks "$(cat "$c")" "1
 nfqws_conf "nfqws general" "$c"
 video_profiles=$(awk '/^--name="Googlevideo( macOS|WS)"$/ { print }' "$c")
 check "видеопрофиль macOS выбран раньше Windows" eq "$video_profiles" $'--name="Googlevideo macOS"\n--name="GooglevideoWS"'
-check "обычный режим без коррекции окна" lacks "$(cat "$c")" "--lua-desync=wssize_fixer:"
-touch "$RT/video-window"
+check "YouTube: коррекция по умолчанию" has "$(cat "$c")" "--lua-desync=wssize_fixer:"
+set_video_window window-off
+nfqws_conf "nfqws general" "$c"
+check "YouTube: явное отключение" lacks "$(cat "$c")" "--lua-desync=wssize_fixer:"
+check "YouTube: отключение сохраняется" eval '! video_window'
+set_video_window window-on
 nfqws_conf "nfqws general (ALT11)" "$c"
 check "тестовый режим ALT11 использует коррекцию окна" has "$(cat "$c")" "--lua-desync=wssize_fixer:wsize=1:scale=1"
 rm -f "$RT/video-window"

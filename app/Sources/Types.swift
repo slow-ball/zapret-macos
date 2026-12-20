@@ -63,7 +63,7 @@ struct Status: Decodable, Equatable {
     var ladder = 0
     /// YouTube video over QUIC; off — over TCP, which the adaptive strategy tunes (zapret.sh video)
     var videoQuic = true
-    var videoWindow = false
+    var videoWindow = true
 
     init() {}
 

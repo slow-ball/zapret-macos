@@ -267,6 +267,8 @@ void ladder_destroy(void)
 typedef struct speed_site {
 	char *key;
 	double bps[LADDER_MAX];
+	double deviation[LADDER_MAX], failures[LADDER_MAX];
+	unsigned char streak[LADDER_MAX];
 	unsigned n[LADDER_MAX];
 	unsigned tried[LADDER_MAX];	// connections sent to measure it
 	unsigned picks;
@@ -348,6 +350,14 @@ static void stats_save(void)
 	stamp(stats_file, &stats_t);
 }
 
+// Keep the displayed throughput separate from the score used for selection.
+static double stable_speed(const speed_site *s, int r)
+{
+	double rate = s->bps[r], penalty = s->deviation[r] * 0.5;
+	if (penalty > rate * 0.5) penalty = rate * 0.5;
+	return (rate - penalty) * (1.0 - s->failures[r]);
+}
+
 int ladder_sample(const char *host, int rung, unsigned long bytes, unsigned long ms)
 {
 	char key[270];
@@ -362,11 +372,23 @@ int ladder_sample(const char *host, int rung, unsigned long bytes, unsigned long
 	v = ms ? (double)bytes * 1000 / ms : 0;
 	stat_n[rung]++;
 	if (v > 0) stat_sum[rung] += v; else stat_zero[rung]++;
-	s->bps[rung] = s->n[rung] ? s->bps[rung] * 0.7 + v * 0.3 : v;
+	s->failures[rung] = s->failures[rung] * 0.75 + (v > 0 ? 0 : 0.25);
+	if (v > 0)
+	{
+		double diff = v - s->bps[rung];
+		if (s->bps[rung] > 0)
+		{
+			s->deviation[rung] = s->deviation[rung] * 0.7 + (diff < 0 ? -diff : diff) * 0.3;
+			s->bps[rung] += diff * 0.3;
+		}
+		else s->bps[rung] = v;
+		if (s->streak[rung] < 3) s->streak[rung]++;
+	}
+	else s->streak[rung] = 0;
 	if (s->n[rung] < 1000) s->n[rung]++;
 	cur = ladder_rung(LADDER_TCP, host);
 	// a trick measured three times and clearly faster than the site's own, measured three times too
-	if (rung != cur && s->n[rung] >= 3 && s->n[cur] >= 3 && s->bps[rung] > s->bps[cur] * 1.5)
+	if (rung != cur && s->streak[rung] >= 3 && s->n[cur] >= 3 && stable_speed(s, rung) > stable_speed(s, cur) * 1.5)
 	{
 		if (!put(key, rung)) return -1;
 		save();
@@ -388,7 +410,7 @@ int ladder_pick(const char *host)
 	// hosts that never download much)
 	if (!*key || !(s = speed_of(key, false)) || s->n[cur] < 3) return cur;
 	// slow: one connection in eight measures another trick; fast enough: one in fifty, in case
-	if (++s->picks % (s->bps[cur] < LADDER_FAST ? 8 : 50)) return cur;
+	if (++s->picks % (stable_speed(s, cur) < LADDER_FAST ? 8 : 50)) return cur;
 	// the trick tried least among those not measured yet, after the site's own in the ladder's order;
 	// all measured — the fastest other one, to keep its measurement fresh
 	for (i = 1; i < sizes[LADDER_TCP]; i++)
@@ -400,7 +422,7 @@ int ladder_pick(const char *host)
 		for (i = 1; i < sizes[LADDER_TCP]; i++)
 		{
 			r = (cur + i) % sizes[LADDER_TCP];
-			if (best < 0 || s->bps[r] > s->bps[best]) best = r;
+			if (best < 0 || stable_speed(s, r) > stable_speed(s, best)) best = r;
 		}
 	if (s->tried[best] < ~0u) s->tried[best]++;
 	return best;

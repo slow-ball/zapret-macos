@@ -134,8 +134,8 @@ struct SettingsPage: View {
                         .disabled(s.strategy != Strategy.adaptive.name)
                 }
                 SettingsRow(
-                    symbol: "play.rectangle", tint: Theme.youtube, title: "Тестовый режим видео YouTube",
-                    text: "Меняет размер окна TCP на видеосерверах YouTube. Для сравнения на Windows-стратегиях."
+                    symbol: "play.rectangle", tint: Theme.youtube, title: "Видео YouTube в стратегиях Windows",
+                    text: "Регулирует окно TCP на видеосерверах YouTube. Действует только для стратегий Windows."
                 ) {
                     toggle(s.videoWindow) { v in Task { await model.setVideoWindow(v) } }
                         .disabled(!s.strategy.hasPrefix("nfqws "))

@@ -39,8 +39,8 @@ void ladder_destroy(void);
 // a site is slow, and moves the site to a trick that is clearly faster
 #define LADDER_SAMPLE (512 * 1024)	// a measurement: this much received
 #define LADDER_FAST (4.0 * 1024 * 1024)	// bytes/s: 4K plays at double speed; slower — look for better
-// a measurement of a site on a rung: bytes received in ms of transfer (pauses left out). a failure on a rung
-// the site doesn't stay on is a measurement of 0. returns the rung the site moved to, or -1
+// a measurement of a site on a rung: bytes received in ms of transfer (pauses left out). a failed attempt is
+// recorded as zero bytes and tracked separately from successful transfer rates. returns the rung the site moved to, or -1
 int ladder_sample(const char *host, int rung, unsigned long bytes, unsigned long ms);
 // the rung for a new connection to a site: its own, now and then another one to measure
 int ladder_pick(const char *host);

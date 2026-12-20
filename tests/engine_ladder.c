@@ -117,6 +117,16 @@ int main(void)
 	check("живой выбор: быстрый сайт пробует редко", ladder_pick("v.example.com") >= 0);
 	ladder_sample("v.example.com", 1, 0, 1000);
 	check("живой выбор: сбой — замер ноль", ladder_sample("v.example.com", 1, 0, 1000) == -1);
+	for (i = 0; i < 3; i++) ladder_sample("steady.org", 0, 1000000, 1000);
+	ladder_sample("steady.org", 1, 10000000, 1000);
+	ladder_sample("steady.org", 1, 0, 1000);
+	for (i = 0; i < 2; i++) ladder_sample("steady.org", 1, 10000000, 1000);
+	check("нестабильное ускорение не меняет выбор", ladder_rung(LADDER_TCP, "steady.org") == 0);
+	check("три успешных замера после сбоя", ladder_sample("steady.org", 1, 10000000, 1000) == 1);
+	for (i = 0; i < 3; i++) ladder_sample("burst.org", 0, 1000000, 1000);
+	ladder_sample("burst.org", 1, 1000000, 1000);
+	ladder_sample("burst.org", 1, 1000000, 1000);
+	check("один всплеск скорости не меняет выбор", ladder_sample("burst.org", 1, 3000000, 1000) == -1);
 	ladder_destroy();
 
 	{

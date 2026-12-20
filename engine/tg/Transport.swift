@@ -182,6 +182,7 @@ func connect(_ host: String, _ port: UInt16, sni: String?, wait: Double = 8, fai
     func finish(_ stage: RouteStage? = nil) {
         guard !finished else { return }
         finished = true
+        conn.stateUpdateHandler = nil
         if let stage {
             failure?(stage)
             conn.cancel()

@@ -79,7 +79,10 @@ enum State {
     }
 
     static func failed() {
-        fail = Date()
+        // One silent route must not mark the entire proxy offline while another is healthy.
+        let now = Date()
+        if sessions.values.contains(where: { !$0.closed && now.timeIntervalSince($0.lastReply ?? .distantPast) < 30 }) { return }
+        fail = now
         save()
     }
 
@@ -139,6 +142,7 @@ extension Session {
         if let good = goodRelay[hello.dc], let i = viaRelay.firstIndex(of: good) { viaRelay.insert(viaRelay.remove(at: i), at: 0) }
         var triedRelays = 0
         func next() {
+            guard !closed else { return }
             if !direct.isEmpty {
                 let d = direct.removeFirst()
                 // where these addresses are blocked they don't answer at all: four seconds are enough
