@@ -5,6 +5,9 @@ extension AppModel {
 
     func invalidatePlayback() {
         longProbe?.cancel()
+        youtube = .unknown
+        discord = .unknown
+        voice = .unknown
         videoGeneration += 1
         videoTask?.cancel()
         videoTask = nil
@@ -22,7 +25,7 @@ extension AppModel {
         return evidence.result.media
     }
 
-    static func playbackStatus(page: Health.State, media: String) -> Bool? {
+    nonisolated static func playbackStatus(page: Health.State, media: String) -> Bool? {
         guard page.isOK else { return page == .fail ? false : nil }
         switch media {
         case "played": return true
@@ -32,7 +35,7 @@ extension AppModel {
     }
 
     var youtubeDisplay: Health.State {
-        if videoTask != nil { return .checking }
+        if videoTask != nil && !youtubeReady { return .checking }
         if offline { return .unknown }
         guard youtube.isOK else { return youtube }
         switch Self.playbackStatus(page: youtube, media: mediaState) {
@@ -42,24 +45,31 @@ extension AppModel {
         }
     }
 
+    private func checkDiscord(voiceOnly: Bool, generation: Int) async {
+        let value = voiceOnly ? await Health.voice() : await Health.discord()
+        guard generation == videoGeneration, !Task.isCancelled else { return }
+        if voiceOnly { voice = value } else { discord = value }
+        updateWidget()
+    }
     func checkHealth(force: Bool = false) async {
-        guard !demo, Snapshot.folder == nil, !asleep, !offline, check?.finished != false, deep?.finished != false else { return }
+        guard statusConfirmed, !demo, Snapshot.folder == nil, !asleep, !offline, check?.finished != false, deep?.finished != false else { return }
         if let existing = videoTask { await existing.value; return }
         let eligible = status.running && !status.vpn && !offline && !status.strategy.isEmpty
         let age = Date().timeIntervalSince(lastHealth)
-        if pageOutcome == .limited && age < 60 { return }
+        let limited = pageOutcome == .limited && age < 60
         guard force || age > 30 || (eligible && mediaEvidence == nil) else { return }
         let generation = videoGeneration
         let name = status.strategy
         let task = Task {
             let wasDown = youtube == .fail || discord == .fail
-            async let y = Health.youtube()
-            async let d = Health.discord()
-            async let v = Health.voice()
-            let (page, outcome) = await y
+            discord = .checking
+            voice = .checking
+            async let d: Void = checkDiscord(voiceOnly: false, generation: generation)
+            async let v: Void = checkDiscord(voiceOnly: true, generation: generation)
+            let (page, outcome, speed, latency) = limited ? (Health.State.unknown, PageOutcome.limited, nil, nil) : await Health.youtube()
             var evidence: Measurement?
             let monitoring = playbackTest != nil
-            if !monitoring && page.isOK && eligible && !Task.isCancelled {
+            if generation == videoGeneration && !monitoring && page.isOK && eligible && !Task.isCancelled {
                 var sample = await VideoProbe.sample()
                 if sample == "unknown", !Task.isCancelled {
                     sample = await VideoProbe.sample()
@@ -67,22 +77,33 @@ extension AppModel {
                 let result = CheckResult(name: name, ok: sample == "played", kbps: 0, voice: false, media: sample, voiceTested: false, tlsTested: false)
                 evidence = Measurement(result: result, excluded: "")
             }
-            let (gateway, udp) = await (d, v)
+
             guard generation == videoGeneration, !Task.isCancelled else { return }
             // Commit the entire snapshot on the main actor, with no suspension between fields.
-            videoTask = nil
+            youtubeReady = true
             if !monitoring { mediaEvidence = evidence }
             pageOutcome = outcome
             youtube = page
-            discord = gateway
-            voice = udp
-            lastHealth = Date()
-            if wasDown && youtube.isOK && discord.isOK { record(L("Соединение восстановлено")) }
+            if !limited { lastHealth = Date() }
+            updateWidget()
+            _ = await (d, v)
+            guard generation == videoGeneration, !Task.isCancelled else { return }
+            videoTask = nil
+            if eligible && !limited {
+                addQuality(
+                    QualityPoint(
+                        speed: speed, latency: latency, video: mediaState, site: page.isOK ? true : page == .fail ? false : nil, gateway: discord, voice: voice)
+                )
+            }
+            if eligible && wasDown && youtube.isOK && discord.isOK {
+                record(L("Соединение восстановлено")); Notifier.send("zapret", L("Соединение восстановлено"), category: "recovery")
+            }
             if !wasDown && (youtube == .fail || discord == .fail) && status.running && !status.vpn {
                 record(youtube == .fail ? L("Не загрузилась страница YouTube") : L("Discord не отвечает"))
             }
             updateWidget()
         }
+        youtubeReady = false
         videoTask = task
         await task.value
     }
@@ -92,7 +113,7 @@ extension AppModel {
         guard !probingPlayback, check?.finished != false, deep?.finished != false else { return }
         playbackTest = Task {
             while !Task.isCancelled {
-                guard !asleep, !offline, check?.finished != false, deep?.finished != false else {
+                guard statusConfirmed, status.running, !status.vpn, !asleep, !offline, check?.finished != false, deep?.finished != false else {
                     try? await Task.sleep(for: .seconds(1))
                     continue
                 }
@@ -103,6 +124,7 @@ extension AppModel {
                         extended: true,
                         onState: { [self] value in
                             guard generation == videoGeneration, !Task.isCancelled, status.running, !status.vpn, status.strategy == name else { return }
+                            if value == "stalled" && mediaState != value { addQuality(QualityPoint(event: .stall)) }
                             let result = CheckResult(
                                 name: name, ok: value == "played", kbps: 0, voice: false, media: value, voiceTested: false, tlsTested: false)
                             mediaEvidence = Measurement(result: result, excluded: "")

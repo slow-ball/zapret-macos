@@ -1,5 +1,14 @@
 # Changes
 
+## 1.0.7
+
+- Fixed hangs when stopping zapret or changing strategies.
+- If a new strategy fails to start, zapret restores the previous one.
+- Independent YouTube, Discord and voice checks.
+- A 24-hour chart and ZIP report export in the journal.
+- Notification preferences for outages, recovery and updates.
+- Automatic updates download in the active window and install on next launch.
+
 ## 1.0.6
 
 - New colors and logo. Light and dark themes.

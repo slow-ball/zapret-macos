@@ -53,6 +53,7 @@ struct JournalPage: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 20) {
             PageHeader(title: "Журнал", subtitle: "Что делал zapret и что пошло не так. Пригодится, если что-то сломалось.")
+            QualityCard()
             EventFeed()
             HStack(spacing: 12) {
                 Picker("Журнал", selection: $source) {
@@ -187,7 +188,7 @@ struct JournalPage: View {
                     if lines != fresh { lines = fresh }
                     previous = stamp
                 }
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(model.economical ? 8 : 3))
             }
         }
     }

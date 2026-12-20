@@ -37,16 +37,22 @@ cmd_start()
 	autostart_on && auto=on
 	write_lists
 	nfqws_install || die "Движок nfqws не установлен"
-	nfqws_conf "$name" "$RT/nfqws.conf" || die "Нет стратегии «%s»" "$name"
+	local candidate backup=""
+	candidate=$(mktemp "$RT/.candidate.XXXXXX") || return 1
+	nfqws_conf "$name" "$candidate" || { rm -f "$candidate"; die "Нет стратегии «%s»" "$name"; }
 	local r=0
-	nfqws_dry_run "$RT/nfqws.conf" || r=$?
+	nfqws_dry_run "$candidate" || r=$?
 	# killed by macOS (137): the binary was overwritten while it ran, a fresh copy starts again
 	if [ $r = 137 ]; then
 		log "$(msg "start: движок убит системой, ставлю заново")"
 		rm -f "$RT/nfqws/bin/VERSION"
-		nfqws_install >/dev/null && { nfqws_dry_run "$RT/nfqws.conf"; r=$?; }
+		nfqws_install >/dev/null && { nfqws_dry_run "$candidate"; r=$?; }
 	fi
-	[ $r = 0 ] || die "nfqws не принимает стратегию «%s»" "$name"
+	[ $r = 0 ] || { rm -f "$candidate"; die "nfqws не принимает стратегию «%s»" "$name"; }
+	if [ -n "$was" ] && [ "$was" != "$name" ] && [ -s "$RT/nfqws.conf" ] && running; then
+		backup=$(mktemp "$RT/.previous.XXXXXX") && cp -p "$RT/nfqws.conf" "$backup" || { rm -f "$candidate" "$backup"; return 1; }
+	fi
+	chmod 644 "$candidate" && mv -f "$candidate" "$RT/nfqws.conf" || { rm -f "$candidate" "$backup"; return 1; }
 	# one line, even if a name had more: the app and the scripts read the first
 	printf '%s\n' "$name" | head -1 > "$CURRENT"
 	rm -f "$RT/stopped" "$RT/engine-paused" "$RT/engine-failures"
@@ -57,6 +63,16 @@ cmd_start()
 	else
 		nfqws_stop
 		nfqws_launch && running && started=0
+	fi
+	if [ -n "$backup" ]; then
+		if [ $started = 0 ]; then
+			rm -f "$backup"
+		else
+			nfqws_stop
+			if mv -f "$backup" "$RT/nfqws.conf" && printf '%s\n' "$was" > "$CURRENT"; then
+				if nfqws_launch && running; then log "rollback $was"; else log "rollback failed"; fi
+			fi
+		fi
 	fi
 	set_autostart $auto
 	# the Telegram proxy is on but its service is gone, or is one of an older release: set it up again

@@ -103,7 +103,7 @@ struct MenuPanel: View {
                 Task { await model.toggle() }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.status.running ? "Работает" : "Остановлен")
+                Text(!model.statusConfirmed ? "Нет данных" : model.status.running ? "Работает" : "Остановлен")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .contentTransition(.interpolate)
                 if let s = model.current {

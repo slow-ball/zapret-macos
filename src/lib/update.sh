@@ -24,6 +24,26 @@ verify_release()
 	return $r
 }
 
+# Staging is optional. Cancel a long transfer if the main window loses focus.
+release_download()
+{
+	local mode=$1 pid
+	shift
+	if [ "$mode" != --stage ]; then curl "$@"; return; fi
+	autoupdate_on && update_window_open || return 1
+	curl "$@" &
+	pid=$!
+	while kill -0 "$pid" 2>/dev/null; do
+		sleep 1
+		if ! autoupdate_on || ! update_window_open; then
+			kill "$pid" 2>/dev/null
+			wait "$pid" 2>/dev/null
+			return 1
+		fi
+	done
+	wait "$pid"
+}
+
 # installs the latest release; --to: the previous version (going back) or this one again (the files
 # of /opt/zapret-macos differ from the release, see the integrity check of the app). no password is
 # asked (sudoers): whoever runs it gets only a signed release, and no older one than the previous.
@@ -34,7 +54,16 @@ cmd_update()
 {
 	need_root update "$@"
 	local rv="" ref tmp src back=0 again=0
-	if [ "$1" = --auto ]; then
+	local cache="$RT/pending-release" stage tag digest
+	if [ "$1" = --apply ] || [ "$1" = --stage ]; then
+		autoupdate_on && update_window_open && [ -z "$ZAPRET_UPDATE_REF" ] || return 1
+		if [ "$1" = --apply ]; then
+			rv=$(cat "$cache/version" 2>/dev/null)
+		else
+			rv=$2
+		fi
+		valid_version "$rv" && newer "$rv" "$VERSION" && newer "$rv" "$(cat "$RT/skip-version" 2>/dev/null)" || return 1
+	elif [ "$1" = --auto ]; then
 		autoupdate_on && update_window_open || return 0
 		rv=$(remote_version)
 		newer "$rv" "$(cat "$RT/skip-version" 2>/dev/null)" || return 0
@@ -50,7 +79,7 @@ cmd_update()
 		fi
 		rv=$2
 	elif [ -n "$ZAPRET_UPDATE_REF" ]; then
-		rv=$(curl -fsSL -m 8 "https://raw.githubusercontent.com/$REPO/$ZAPRET_UPDATE_REF/src/VERSION" | head -1)
+		rv=$(release_download "$1" -fsSL -m 8 "https://raw.githubusercontent.com/$REPO/$ZAPRET_UPDATE_REF/src/VERSION" | head -1)
 	else
 		rv=$(remote_version)
 	fi
@@ -77,10 +106,13 @@ cmd_update()
 		curl -fsSL -o "$tmp/u.tar.gz" "https://github.com/$REPO/archive/$ZAPRET_UPDATE_REF.tar.gz" || { rm -rf "$tmp"; die "Не удалось скачать %s" "$rv"; }
 	else
 		ref="https://github.com/$REPO/releases/download/v$rv/zapret-macos-$rv.tar.gz"
-		if ! curl -fsSL -o "$tmp/u.tar.gz" "$ref" || ! curl -fsSL -o "$tmp/u.tar.gz.sig" "$ref.sig"; then
+		if [ "$1" = --apply ]; then
+			cp "$cache/u.tar.gz" "$cache/u.tar.gz.sig" "$tmp/" || { rm -rf "$tmp" "$cache"; return 1; }
+		elif ! release_download "$1" -fsSL -m 90 -o "$tmp/u.tar.gz" "$ref" || ! release_download "$1" -fsSL -m 20 -o "$tmp/u.tar.gz.sig" "$ref.sig"; then
 			rm -rf "$tmp"; die "Не удалось скачать %s" "$rv"
 		fi
 		if ! verify_release "$tmp/u.tar.gz" "$tmp/u.tar.gz.sig"; then
+			[ "$1" != --apply ] || rm -rf "$cache"
 			rm -rf "$tmp"
 			log "$(msg "update: подпись %s не совпала, обновление отменено" "$rv")"
 			die "Подпись обновления %s не совпала — обновление отменено" "$rv"
@@ -90,7 +122,27 @@ cmd_update()
 	tar -xzf "$tmp/u.tar.gz" -C "$tmp/x" || { rm -rf "$tmp"; die "Не удалось распаковать"; }
 	src=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -1)
 	[ "$(cat "$src/src/VERSION" 2>/dev/null)" = "$rv" ] || { rm -rf "$tmp"; die "В загрузке не та версия"; }
-	if [ "$1" = --auto ] && ! { autoupdate_on && update_window_open; }; then
+	if [ "$1" = --stage ] || [ "$1" = --apply ]; then
+		tag=$(awk -F'[= ]' '/^APPTAG=/{print $2;exit}' "$src/src/zapret.sh")
+		digest=$(awk -F'[= ]' '/^APPSHA256=/{print $2;exit}' "$src/src/zapret.sh")
+		if ! [[ $tag =~ ^utunws-[0-9]+$ && $digest =~ ^[a-fA-F0-9]{64}$ ]]; then rm -rf "$tmp"; return 1; fi
+		if [ "$1" = --stage ]; then
+			stage=$(mktemp -d "$RT/.stage.XXXXXX") || { rm -rf "$tmp"; return 1; }
+			if autoupdate_on && update_window_open &&
+				release_download "$1" -fsSL -m 120 -o "$stage/app.zip" "https://github.com/$REPO/releases/download/$tag/zapret-app.zip" &&
+				echo "$digest  $stage/app.zip" | shasum -a 256 -c --status &&
+				mv "$tmp/u.tar.gz" "$tmp/u.tar.gz.sig" "$stage/" && echo "$rv" > "$stage/version" &&
+				chmod -R go+rX "$stage" && autoupdate_on && update_window_open &&
+				rm -rf "$cache" && mv "$stage" "$cache"; then
+				rm -rf "$tmp"
+				return 0
+			fi
+			rm -rf "$stage" "$tmp"
+			return 1
+		fi
+		echo "$digest  $cache/app.zip" | shasum -a 256 -c --status || { rm -rf "$tmp" "$cache"; return 1; }
+	fi
+	if { [ "$1" = --auto ] || [ "$1" = --apply ]; } && ! { autoupdate_on && update_window_open; }; then
 		rm -rf "$tmp"
 		return 1
 	fi
@@ -111,7 +163,8 @@ cmd_update()
 	log "update: $VERSION → $rv"
 	# the new script runs from this download, never from the project folder: any program of the user
 	# can change that one
-	finish_update "$src/src/zapret.sh"
+	finish_update "$src/src/zapret.sh" || { rm -rf "$tmp"; return 1; }
+	rm -rf "$cache"
 	rm -rf "$tmp"
 }
 
@@ -122,12 +175,12 @@ finish_update()
 	local new=$1
 	if running; then
 		say "Перезапускаю zapret…"
-		ZAPRET_PROJECT="$PROJECT" "$new" start
+		ZAPRET_PROJECT="$PROJECT" "$new" start || return 1
 	else
 		# the root copy the app and launchd use must be new too
-		ZAPRET_PROJECT="$PROJECT" "$new" sync
+		ZAPRET_PROJECT="$PROJECT" "$new" sync || return 1
 	fi
-	app_installed && ZAPRET_PROJECT="$PROJECT" "$new" app --if-outdated
+	if app_installed; then ZAPRET_PROJECT="$PROJECT" "$new" app --if-outdated; fi
 }
 
 cmd_uninstall()

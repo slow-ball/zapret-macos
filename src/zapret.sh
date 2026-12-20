@@ -156,7 +156,8 @@ UI=${ZAPRET_LANG:-$(ui_lang)}
 # what the user does wins over the background search of smart mode: it stops first and puts back
 # the running strategy, then the command goes on (as root: need_root comes back here through sudo)
 case "$1" in
-	start | stop | check | learn | scope | site | sites-check | deep | game | video | update | repair | reset | pack | uninstall | install | sync | custom | hosts)
+	update) [ "$2" != --stage ] && [ "$(id -u)" = 0 ] && learn_bg_stop ;;
+	start | stop | check | learn | scope | site | sites-check | deep | game | video | repair | reset | pack | uninstall | install | sync | custom | hosts)
 		[ "$(id -u)" = 0 ] && learn_bg_stop ;;
 	found) [ "$2" = clear ] && [ "$(id -u)" = 0 ] && learn_bg_stop ;;
 esac

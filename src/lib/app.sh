@@ -31,7 +31,9 @@ cmd_app()
 	tmp=$(mktemp -d)
 	if [ -n "$APPSHA256" ]; then
 		say "%sСкачиваю приложение…%s" "${B}" "${N}"
-		if curl -fL --retry 3 --retry-delay 3 --retry-connrefused --progress-bar -o "$tmp/app.zip" "https://github.com/$REPO/releases/download/$APPTAG/zapret-app.zip" &&
+		if { { [ -f "$RT/pending-release/app.zip" ] && cp "$RT/pending-release/app.zip" "$tmp/app.zip" &&
+			echo "$APPSHA256  $tmp/app.zip" | shasum -a 256 -c --status; } ||
+			curl -fL -m 120 --retry 3 --retry-delay 3 --retry-connrefused --progress-bar -o "$tmp/app.zip" "https://github.com/$REPO/releases/download/$APPTAG/zapret-app.zip"; } &&
 			echo "$APPSHA256  $tmp/app.zip" | shasum -a 256 -c --status && ditto -x -k "$tmp/app.zip" "$tmp"; then
 			ok=0
 		else
@@ -49,13 +51,30 @@ cmd_app()
 			rm -rf "$tmp"
 			return 1
 		fi
+		local swap
+		swap=$(mktemp -d /Applications/.zapret.XXXXXX) || { rm -rf "$tmp"; return 1; }
+		if ! ditto "$tmp/zapret.app" "$swap/zapret.app" || [ ! -x "$swap/zapret.app/Contents/MacOS/zapret" ] ||
+			{ [ "$1" = --if-outdated ] && ! update_window_open; }; then
+			rm -rf "$tmp" "$swap"
+			return 1
+		fi
 		if pgrep -u "$(id -u)" -x zapret >/dev/null; then
 			osascript -e 'if application "zapret" is running then tell application "zapret" to quit' >/dev/null 2>&1
 			pkill -x zapret 2>/dev/null
 		fi
-		rm -rf /Applications/zapret.app
-		ditto "$tmp/zapret.app" /Applications/zapret.app && xattr -dr com.apple.quarantine /Applications/zapret.app 2>/dev/null
-		open /Applications/zapret.app
+		if [ -d /Applications/zapret.app ]; then
+			mv /Applications/zapret.app "$swap/previous.app" || { rm -rf "$tmp"; return 1; }
+		fi
+		xattr -dr com.apple.quarantine "$swap/zapret.app" 2>/dev/null
+		if ! mv "$swap/zapret.app" /Applications/zapret.app || ! open /Applications/zapret.app; then
+			if [ -d "$swap/previous.app" ]; then
+				mv /Applications/zapret.app "$swap/failed.app" 2>/dev/null
+				mv "$swap/previous.app" /Applications/zapret.app
+			fi
+			rm -rf "$tmp"
+			return 1
+		fi
+		rm -rf "$swap"
 		ok "приложение zapret установлено и открыто — иконка в строке меню"
 	fi
 	rm -rf "$tmp"

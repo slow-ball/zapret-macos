@@ -8,6 +8,10 @@ struct SettingsPage: View {
     @State private var telegramSheet = false
     @State private var confirmUninstall = false
     @State private var confirmRollback = false
+    @AppStorage("notify.outages") private var outages = true
+    @AppStorage("notify.recovery") private var recovery = true
+    @AppStorage("notify.updates") private var updates = true
+    @AppStorage("chromeSignals") private var chromeSignals = false
     @AppStorage("pairedChecks") private var pairedChecks = false
     @State private var confirmPackRollback = false
     @State private var confirmReset = false
@@ -60,7 +64,7 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "arrow.down.circle", tint: Theme.lagoon, title: "Автообновление",
-                    text: "Устанавливает обновления только при открытом окне zapret"
+                    text: "Скачивает в активном окне и устанавливает при следующем запуске zapret"
                 ) {
                     toggle(s.autoupdate) { v in Task { await model.setAutoupdate(v) } }
                 }
@@ -82,7 +86,23 @@ struct SettingsPage: View {
                     toggle(s.packOn) { v in Task { await model.setPacks(v) } }
                 }
             }
+            SettingsGroup(title: "Уведомления") {
+                SettingsRow(symbol: "wifi.exclamationmark", tint: Theme.glow, title: "Сбои", text: "Остановка zapret и проблемы с YouTube", last: false) {
+                    toggle(outages) { outages = $0 }
+                }
+                SettingsRow(symbol: "wifi", tint: Theme.glow, title: "Восстановление", text: "Соединение снова работает", last: false) {
+                    toggle(recovery) { recovery = $0 }
+                }
+                SettingsRow(symbol: "arrow.down.circle", tint: Theme.glow, title: "Обновления", text: "Установлена новая версия", last: true) {
+                    toggle(updates) { updates = $0 }
+                }
+            }
             SettingsGroup(title: "Эксперименты") {
+                SettingsRow(
+                    symbol: "waveform", tint: Theme.glow, title: "Воспроизведение в Chrome",
+                    text: "Возможные паузы во всех вкладках. Только при питании от сети.", last: false
+                ) { toggle(chromeSignals) { chromeSignals = $0 } }
+
                 SettingsRow(
                     symbol: "speedometer", tint: Theme.glow, title: "Ускоренная проверка",
                     text: "Проверяет независимые адреса парами. Может повлиять на результаты.", last: true

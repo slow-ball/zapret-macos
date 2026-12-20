@@ -17,10 +17,23 @@ enum PlaybackLog {
             let entry = formatter.string(from: now) + " " + message + "\n"
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                var data = (try? Data(contentsOf: url)) ?? Data()
-                data.append(Data(entry.utf8))
-                if data.count > 240_000, let index = data.dropFirst(120_000).firstIndex(of: 10) { data.removeSubrange(...index) }
-                try data.write(to: url, options: .atomic)
+                let bytes = Data(entry.utf8)
+                guard FileManager.default.fileExists(atPath: url.path) else { try bytes.write(to: url, options: .atomic); return }
+                let handle = try FileHandle(forUpdating: url)
+                defer { try? handle.close() }
+                let prefix = try handle.read(upToCount: 19) ?? Data()
+                let cutoff = formatter.string(from: now.addingTimeInterval(-604800))
+                let size = try handle.seekToEnd()
+                if size + UInt64(bytes.count) <= 240000 && String(decoding: prefix, as: UTF8.self) >= cutoff {
+                    try handle.write(contentsOf: bytes)
+                } else {
+                    try handle.seek(toOffset: size > 120000 ? size - 120000 : 0)
+                    let data = try handle.readToEnd() ?? Data()
+                    let lines = String(decoding: data, as: UTF8.self).split(separator: "\n").dropFirst(size > 120000 ? 1 : 0).filter {
+                        String($0.prefix(19)) >= cutoff
+                    }
+                    try (lines.map { String($0) + "\n" }.joined() + entry).write(to: url, atomically: true, encoding: .utf8)
+                }
             } catch { NSLog("YouTube log: %@", error.localizedDescription) }
         }
     }

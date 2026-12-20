@@ -621,7 +621,7 @@ manual_watchdog_fixture() (
 	auto_why_trim() { :; }; auto_pack() { touch "$RT/download"; }; blocked_update() { touch "$RT/download"; return 1; }
 	auto_update() { touch "$RT/download"; }; os_build() { :; }; autoupdate_on() { :; }; telegram_on() { return 1; }; telegram_repair() { :; }
 	watchdog_on() { :; }; running() { :; }; vpn_pause() { return 1; }
-	stat() { echo user; }; dig() { :; }; vpn_route() { return 1; }; hosts_maintain() { :; }
+	stat() { if [ "$2" = %z ]; then command stat "$@"; else echo user; fi; }; dig() { :; }; vpn_route() { return 1; }; hosts_maintain() { :; }
 	yt_answers() { return 1; }; curl() { :; }; log() { :; }; notify() { :; }
 	cmd_check() { touch "$RT/switched"; }; cmd_start() { touch "$RT/switched"; }
 	watchdog_run && [ ! -e "$RT/download" ] && [ ! -e "$RT/switched" ] && [ "$(current)" = manual ]
@@ -856,6 +856,61 @@ engine_exit_fixture() (
 	(service_exit 1) 2>/dev/null && [ -f "$RT/engine-paused" ]
 )
 check "движок: три аварии, сетевой сбой и штатное завершение" engine_exit_fixture
+
+rollback_fixture() (
+	. "$ROOT/src/lib/start.sh"
+	RT="$TMP/rollback"
+	mkdir "$RT"
+	CURRENT="$RT/current"
+	echo manual > "$CURRENT"
+	echo original > "$RT/nfqws.conf"
+	need_root() { :; }; sync_runtime() { :; }; background_job() { :; }; trim_logs() { :; }
+	current() { cat "$CURRENT"; }; installed() { :; }; known_name() { :; }
+	autostart_on() { return 1; }; set_autostart() { :; }; write_lists() { :; }; nfqws_install() { :; }
+	nfqws_conf() { echo new > "$2"; }; nfqws_dry_run() { [ "$reject" != yes ]; }
+	nfqws_reload() { return 1; }; nfqws_stop() { :; }; running() { :; }
+	nfqws_launch() { cat "$RT/nfqws.conf" >> "$RT/attempts"; grep -qx original "$RT/nfqws.conf"; }
+	notify() { :; }; telegram_on() { return 1; }; log() { echo "$*" >> "$RT/events"; }
+	reject=yes
+	(cmd_start broken) >/dev/null 2>&1 && return 1
+	[ ! -f "$RT/attempts" ] && grep -qx original "$RT/nfqws.conf" || return 1
+	reject=no
+	cmd_start broken >/dev/null 2>&1 && return 1
+	[ "$(current)" = manual ] && grep -qx original "$RT/nfqws.conf" && grep -qx 'rollback manual' "$RT/events" &&
+		[ "$(cat "$RT/attempts")" = "$(printf 'new\noriginal')" ]
+)
+check "стратегии: откат при ошибке запуска" rollback_fixture
+
+stage_fixture() (
+	RT="$TMP/staging"
+	mkdir -p "$RT" "$TMP/release/src"
+	VERSION=1.0.6
+	echo 1.0.7 > "$TMP/release/src/VERSION"
+	printf 'APPTAG=utunws-9\nAPPSHA256=%s\n' "$(printf zip | shasum -a 256 | cut -d' ' -f1)" > "$TMP/release/src/zapret.sh"
+	need_root() { :; }; autoupdate_on() { :; }; update_window_open() { [ "$active" = yes ]; }
+	verify_release() { [ "$(cat "$2")" = signed ]; }
+	curl() {
+		case "$5" in
+			*/app.zip) printf zip > "$5" ;;
+			*.sig) echo signed > "$5" ;;
+			*.tar.gz) tar -czf "$5" -C "$TMP" release ;;
+			*) return 1 ;;
+		esac
+	}
+	as_user() { :; }; finish_update() { touch "$RT/applied"; }
+	active=no
+	cmd_update --stage 1.0.7 >/dev/null && return 1
+	active=yes
+	cmd_update --stage 1.0.7 >/dev/null && [ ! -e "$RT/applied" ] && [ -f "$RT/pending-release/version" ] || return 1
+	active=no
+	cmd_update --apply >/dev/null && return 1
+	active=yes
+	echo broken > "$RT/pending-release/app.zip"
+	cmd_update --apply >/dev/null && return 1
+	[ ! -e "$RT/applied" ] && cmd_update --stage 1.0.7 >/dev/null && cmd_update --apply >/dev/null &&
+		[ -f "$RT/applied" ] && [ ! -e "$RT/pending-release" ]
+)
+check "обновление: отложенная установка и повторная проверка" stage_fixture
 
 echo "unit: $passed прошло, $failed не прошло"
 [ $failed = 0 ]

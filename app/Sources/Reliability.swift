@@ -24,6 +24,8 @@ struct NetworkSignature: Equatable {
 extension AppModel {
     static let retryDelays = [2, 4, 8, 15, 20]
     func networkChanged() {
+        chromeCheck = .distantPast
+        if status.running { addQuality(QualityPoint(event: .network)) }
         networkRevision += 1
         networkChangedAt = Date()
         checkJob?.cancel()
@@ -74,8 +76,9 @@ extension AppModel {
         let details = [
             "strategy=\(label)", "pack=\(status.pack)", "VPN=\(status.vpn)", "zapret=\(status.running)",
             "network=\(networkRevision)", "change=\(ago(networkChangedAt))", "sleep=\(ago(sleepAt))", "wake=\(ago(wakeAt))",
-            "check=\(ago(lastHealth))", "monitor=\(playbackTest != nil)", "sample=\(mediaState)", playbackText,
+            "check=\(ago(lastHealth))", "monitor=\(playbackTest != nil)", "sample=\(mediaState)",
         ]
+        addQuality(QualityPoint(event: .reported))
         PlaybackLog.write(L("Пользователь отметил зависание") + " · " + details.joined(separator: " · "))
     }
 }

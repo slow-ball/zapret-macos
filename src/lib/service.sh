@@ -333,6 +333,7 @@ auto_upload_check()
 # called by launchd as root every 5 minutes
 watchdog_run()
 {
+	trim_logs
 	local fails new
 	if [ -s "$RT/check.lock" ] && kill -0 "$(cat "$RT/check.lock")" 2>/dev/null; then return 0; fi
 	if [ -f "$RT/pack.pending" ]; then cmd_pack recover || return 1; fi

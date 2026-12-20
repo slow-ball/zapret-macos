@@ -25,16 +25,26 @@ enum Health {
         return String(decoding: data, as: UTF8.self).lowercased().contains("<title>success</title>")
     }
 
-    static func youtube() async -> (State, PageOutcome) {
+    private final class Timing: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let lock = NSLock()
+        private var delay: Int?
+        var ms: Int? { lock.withLock { delay } }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            guard let last = metrics.transactionMetrics.last, let start = last.requestStartDate, let end = last.responseStartDate else { return }
+            lock.withLock { delay = max(0, Int(end.timeIntervalSince(start) * 1000)) }
+        }
+    }
+    static func youtube() async -> (State, PageOutcome, Int?, Int?) {
+        let timing = Timing()
         let start = Date()
-        guard let (data, response) = try? await session.data(from: URL(string: "https://www.youtube.com/")!),
+        guard let (data, response) = try? await session.data(from: URL(string: "https://www.youtube.com/")!, delegate: timing),
             let http = response as? HTTPURLResponse
-        else { return (.fail, .failed) }
+        else { return (.fail, .failed, nil, nil) }
         let result = PageOutcome.classify(http.statusCode, bytes: data.count)
-        if result == .limited { return (.unknown, result) }
-        if result == .failed { return (.fail, result) }
+        if result == .limited { return (.unknown, result, nil, timing.ms) }
+        if result == .failed { return (.fail, result, nil, timing.ms) }
         let speed = Double(data.count) / max(Date().timeIntervalSince(start), 0.05)
-        return (.ok(speed > 1_000_000 ? L("\(megabytes(speed / 1_000_000)) МБ/с") : L("\(Int(speed / 1000)) КБ/с")), result)
+        return (.ok(speed > 1_000_000 ? L("\(megabytes(speed / 1_000_000)) МБ/с") : L("\(Int(speed / 1000)) КБ/с")), result, Int(speed / 1000), timing.ms)
     }
 
     static func videoSample(_ text: String) async -> String {

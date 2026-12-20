@@ -1,6 +1,23 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Не удалось переключиться. Работает прежняя стратегия.": "Switch failed. The previous strategy is still active.",
+"Связь за сутки": "Last 24 hours",
+"Отчёт ZIP": "Export ZIP",
+"Скорость, КБ/с": "Speed, KB/s",
+"Отклик, мс": "Response, ms",
+"Точки — загрузка страницы YouTube. Красные линии — сбои проверок сервисов.": "Dots show YouTube page loads. Red lines mark failed service checks.",
+"Chrome · возможная остановка воспроизведения": "Chrome \u00b7 possible playback stall",
+"Уведомления": "Notifications",
+"Сбои": "Outages",
+"Остановка zapret и проблемы с YouTube": "When zapret stops or YouTube becomes unavailable",
+"Восстановление": "Recovery",
+"Соединение снова работает": "When connectivity returns",
+"Обновления": "Updates",
+"Установлена новая версия": "When a new version is installed",
+"Воспроизведение в Chrome": "Chrome playback",
+"Возможные паузы во всех вкладках. Только при питании от сети.": "Possible stalls in any tab. Only on external power.",
+
 "Оформление": "Appearance",
 "Системная": "System",
 "Светлая": "Light",
@@ -322,7 +339,7 @@ EN = {
 "Прокси для Telegram включён": "Telegram proxy on",
 "Прокси для Telegram выключен": "Telegram proxy off",
 "Работает": "On",
-"Устанавливает обновления только при открытом окне zapret": "Installs updates only while the zapret window is open",
+"Скачивает в активном окне и устанавливает при следующем запуске zapret": "Downloads while the window is active and installs on next launch",
 "Сайт не открывается": "A site doesn't open",
 "Сайт не открывается?": "A site doesn't open?",
 "Сайты": "Sites",

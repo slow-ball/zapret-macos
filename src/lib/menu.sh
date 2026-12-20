@@ -16,7 +16,7 @@ cmd_status()
 		tr=$(jbool telegram_running)
 		[ "$tr" = true ] && tc=$(jbool telegram_connected) ta=$(jbool telegram_reachable)
 		printf '{"version":%s,"previous":%s,"installed":%s,"running":%s,"strategy":%s,"engine":"nfqws","scope":%s,"game":%s,' \
-			"$(jstr "$VERSION")" "$(jstr "$(previous_version)")" "$(jbool installed)" "$(jbool running)" "$(jstr "$cur")" \
+			"$(jstr "$VERSION")" "$(jstr "$(previous_version)")" "$(jbool installed)" "$(jbool service_ready)" "$(jstr "$cur")" \
 			"$(jstr "$(scope)")" "$(jstr "$(game_mode)")"
 		printf '"telegram":%s,"telegramRunning":%s,"telegramConnected":%s,"telegramReachable":%s,"telegramLink":%s,"flowsealTelegram":%s,' \
 			"$(jbool telegram_on)" "$tr" "$tc" "$ta" "$(jstr "$(telegram_on && telegram_link)")" \

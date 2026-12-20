@@ -69,7 +69,7 @@ struct HomePage: View {
         HStack(spacing: 30) {
             Orb(on: model.status.running, busy: model.busy, size: 132) { Task { await model.toggle() } }
             VStack(alignment: .leading, spacing: 8) {
-                Text(model.status.running ? "Работает" : "Выключен")
+                Text(!model.statusConfirmed ? "Нет данных" : model.status.running ? "Работает" : "Выключен")
                     .font(.system(size: 44, weight: .heavy, design: .rounded))
                     .contentTransition(.interpolate)
                 if model.status.running {

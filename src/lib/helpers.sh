@@ -89,6 +89,7 @@ nfqws_stop()
 	fi
 }
 
+service_ready() { [ -f "$NQ_READY" ] && pgrep -q -f "^$RT/nfqws/bin/utunws( |$)"; }
 running()    { pgrep -qx utunws; }
 # the service is up but waits for a network with a gateway (offline, a VPN took the default route)
 waiting()    { [ -f /var/run/zapret-macos.nfqws-waiting ] && pgrep -qf -- "$RT/nfqws/run.sh"; }
@@ -275,10 +276,19 @@ cmd_clear_log()
 
 trim_logs()
 {
-	local f
+	local f tmp cutoff
+	cutoff=$(date -v-7d +%Y-%m-%d) || return 1
 	for f in "$LOG" /var/log/zapret-macos-nfqws.log /var/log/zapret-macos-telegram.log; do
-		[ -f "$f" ] && [ "$(stat -f %z "$f")" -gt 1048576 ] || continue
-		tail -c 300000 "$f" | tail -n +2 > "$f.tmp" && cat "$f.tmp" > "$f"
-		rm -f "$f.tmp"
+		[ -f "$f" ] && [ ! -L "$f" ] || continue
+		if [ "$(stat -f %z "$f")" -gt 1048576 ]; then
+			tmp=$(mktemp "$f.XXXXXX") || continue
+			tail -c 300000 "$f" | tail -n +2 > "$tmp" && cat "$tmp" > "$f"
+			rm -f "$tmp"
+		fi
+		if [ "$f" = "$LOG" ] && head -1 "$f" | awk -v d="$cutoff" 'BEGIN{r=1} /^[0-9]{4}-[0-9]{2}-[0-9]{2}/ && $1<d {r=0} END{exit r}'; then
+			tmp=$(mktemp "$f.XXXXXX") || continue
+			awk -v d="$cutoff" '!/^[0-9]{4}-[0-9]{2}-[0-9]{2}/ || $1>=d' "$f" > "$tmp" && cat "$tmp" > "$f"
+			rm -f "$tmp"
+		fi
 	done
 }

@@ -38,6 +38,11 @@ final class AppModel {
     var playbackTest: Task<Void, Never>?
     var longProbe: Task<String, Never>?
     var mediaEvidence: Measurement?
+    var quality = QualityPoint.recent(LocalRecord.load("quality", as: QualityPoint.self))
+    var statusConfirmed = true
+    var chromeCheck = Date.distantPast
+    var pendingAtLaunch = FileManager.default.fileExists(atPath: "/opt/zapret-macos/pending-release/version")
+    var youtubeReady = false
     var videoTask: Task<Void, Never>?
     var videoGeneration = 0
     var lastHealth = Date.distantPast
@@ -152,7 +157,7 @@ final class AppModel {
             if !demo && !status.project.isEmpty {
                 do { try finishInterruptedRestore() } catch { show(error.localizedDescription) }
             }
-            await refresh()
+            await refresh(includeStatus: false)
             await repairAfterSystemUpdate()
             showWhatsNewOnce()
             await checkIntegrity()
@@ -188,8 +193,8 @@ final class AppModel {
         }
     }
 
-    func refresh() async {
-        await refreshStatus()
+    func refresh(includeStatus: Bool = true) async {
+        if includeStatus { await refreshStatus() }
         await refreshStrategies()
         await refreshFound()
         await refreshCustom()
@@ -208,7 +213,15 @@ final class AppModel {
         let request = Task {
             defer { statusRequest = nil }
             let r = await Shell.run(["status", "--json"])
-            guard r.ok, let s = try? JSONDecoder().decode(Status.self, from: Data(r.out.utf8)) else { return false }
+            guard r.ok, let s = try? JSONDecoder().decode(Status.self, from: Data(r.out.utf8)) else {
+                statusConfirmed = false
+                invalidatePlayback()
+                updateWidget()
+                return false
+            }
+            let recovered = !statusConfirmed
+            statusConfirmed = true
+            defer { if recovered { updateWidget(); if s.running { Task { await self.checkHealth() } } } }
             if s != status {
                 notifyChanges(from: status, to: s)
                 status = s
@@ -234,18 +247,19 @@ final class AppModel {
         recoveryTask = Task {
             for delay in Self.retryDelays {
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-                guard !asleep, generation == recoveryGeneration, !busy, check?.finished != false, deep?.finished != false else { return }
+                guard !asleep, generation == recoveryGeneration else { return }
+                guard !busy, check?.finished != false, deep?.finished != false else { continue }
                 guard networkMonitor.currentPath.status == .satisfied else { continue }
-                await refreshStatus()
+                guard await refreshStatus() else { continue }
                 guard installed, status.running, !status.vpn, generation == recoveryGeneration else { return }
                 guard await Health.internetReady() else { continue }
-                guard !Task.isCancelled, generation == recoveryGeneration else { return }
+                guard !Task.isCancelled, !busy, !asleep, generation == recoveryGeneration else { return }
                 await checkHealth(force: true)
                 guard !Task.isCancelled, !busy, !asleep, status.running, !status.vpn, status.autofix, current?.isAdaptive == true,
                     check?.finished != false, deep?.finished != false, generation == recoveryGeneration, youtube == .fail, discord == .fail
                 else { return }
                 _ = await Shell.run(["repair", "--net", "--json"], root: true)
-                await refreshStatus()
+                guard !Task.isCancelled, generation == recoveryGeneration, await refreshStatus() else { return }
                 await checkHealth(force: true)
                 return
             }
@@ -258,8 +272,10 @@ final class AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(self?.economical == true ? 60 : 20))
                 guard let self, !Task.isCancelled else { return }
-                if self.asleep { continue }
+                if self.asleep || self.busy { continue }
                 if self.poller == nil { await self.refreshStatus() }
+                guard self.statusConfirmed else { continue }
+                await self.checkChrome()
                 if !self.status.running, let stopped = self.stoppedSince, !self.stoppedNotified, !self.status.vpn, self.check?.finished != false,
                     Date().timeIntervalSince(stopped) > 60
                 {
@@ -270,7 +286,7 @@ final class AppModel {
                 self.updateWidget()
                 // every 10 minutes: does YouTube still open?
                 if !self.offline, Date().timeIntervalSince(self.lastHealth) > (self.economical ? 1800 : 600), self.status.running, !self.status.vpn,
-                    !self.watchdogFresh,
+                    (!self.watchdogFresh || Date().timeIntervalSince(self.lastHealth) > 1800),
                     self.check?.finished != false
                 {
                     await self.checkHealth(force: true)
@@ -306,7 +322,7 @@ final class AppModel {
             record(L("Стратегия сменилась") + " · " + title)
         }
         if old.version != new.version {
-            Notifier.send(L("zapret обновлён"), L("Версия \(new.version)."))
+            Notifier.send(L("zapret обновлён"), L("Версия \(new.version)."), category: "updates")
         }
         // the background search of smart mode gave sites strategies of their own
         if new.sites > old.sites, !learning {
@@ -321,7 +337,7 @@ final class AppModel {
         guard poller == nil else { return }
         poller = Task { [weak self] in
             while !Task.isCancelled {
-                if self?.asleep == false { await self?.refreshStatus() }
+                if self?.asleep == false && self?.busy == false { await self?.refreshStatus() }
                 try? await Task.sleep(for: .seconds(self?.economical == true ? 8 : 3))
             }
         }
@@ -340,18 +356,18 @@ final class AppModel {
 
     /// the widget is sandboxed: the app writes what it shows straight into its container
     func updateWidget() {
-        guard videoTask == nil, check?.finished != false, deep?.finished != false else { return }
+        guard check?.finished != false, deep?.finished != false else { return }
         let dir = URL(fileURLWithPath: NSHomeDirectory())
             .appendingPathComponent("Library/Containers/com.zapret-macos.app.widget/Data/Library/Application Support")
         guard FileManager.default.fileExists(atPath: dir.deletingLastPathComponent().path) else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if status.running && !status.vpn && !offline && lastHealth == .distantPast && youtube != .unknown { return }
-        let video = Self.playbackStatus(page: youtube, media: mediaState)
+        let valid = statusConfirmed && status.running && !status.vpn && !offline
+        let video = !valid || (videoTask != nil && !youtubeReady) ? nil : Self.playbackStatus(page: youtube, media: mediaState)
         let info: [String: Any] = [
-            "running": status.running, "strategy": status.strategy, "engine": status.engine,
+            "running": statusConfirmed && status.running, "strategy": status.strategy, "engine": status.engine,
             "youtube": video.map { $0 as Any } ?? NSNull(),
-            "voice": voice == .unknown || voice == .checking ? NSNull() : voice.isOK as Any,
-            "discord": discord == .unknown || discord == .checking ? NSNull() : discord.isOK as Any,
+            "voice": !valid || voice == .unknown || voice == .checking ? NSNull() : voice.isOK as Any,
+            "discord": !valid || discord == .unknown || discord == .checking ? NSNull() : discord.isOK as Any,
         ]
         // reload only on changes: WidgetKit gives each widget a limited budget of reloads
         if let data = try? JSONSerialization.data(withJSONObject: info, options: .sortedKeys), data != widgetData {

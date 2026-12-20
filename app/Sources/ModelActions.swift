@@ -30,6 +30,7 @@ extension AppModel {
     }
 
     func toggle() async {
+        if !statusConfirmed { guard await refreshStatus() else { show(L("Нет данных")); return } }
         guard !busy else { return }
         cancelRecovery()
         if status.running {
@@ -43,7 +44,13 @@ extension AppModel {
     func start(_ s: Strategy) async {
         guard !busy else { return }
         cancelRecovery()
-        guard await privileged(["start", s.name], success: L("Включена \(s.title)")) else { return }
+        let previous = status.strategy
+        guard await privileged(["start", s.name], success: L("Включена \(s.title)")) else {
+            if statusConfirmed && status.running && status.strategy == previous && previous != s.name {
+                show(L("Не удалось переключиться. Работает прежняя стратегия."))
+            }
+            return
+        }
         await checkHealth(force: true)
     }
 

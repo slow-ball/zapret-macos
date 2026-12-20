@@ -27,6 +27,15 @@ struct AppTests {
         eq("виджет: остановка", AppModel.playbackStatus(page: .ok(nil), media: "stalled"), false)
         eq("виджет: нет страницы", AppModel.playbackStatus(page: .fail, media: "played"), false)
         eq("виджет: проверка не завершена", AppModel.playbackStatus(page: .checking, media: "played"), nil)
+        let now = Date()
+        eq("качество: сутки", QualityPoint.recent([QualityPoint(date: now.addingTimeInterval(-86400)), QualityPoint(date: now)], now: now).count, 1)
+        eq("качество: нет данных", QualityPoint().failure, false)
+        eq("качество: видео зависло", QualityPoint(video: "stalled").failure, true)
+        let zero = "2026-12-18 01:00:31.943 Df playbackRate changed to 0.000000 for com.google.Chrome\n"
+        let resume = "2026-12-18 01:00:40.943 Df playbackRate changed to 2.000000 for com.google.Chrome"
+        eq("Chrome: возможный сбой", ChromePlayback.possibleStall(zero + resume) != nil, true)
+        eq("Chrome: пауза", ChromePlayback.possibleStall(zero + "com.google.Chrome setting playback state to Paused\n" + resume), nil)
+        eq("Chrome: короткий перерыв", ChromePlayback.possibleStall(zero + resume.replacingOccurrences(of: "40.943", with: "32.943")), nil)
         var tracker = PlaybackTracker()
         eq("плеер: ожидание запуска", tracker.update(position: 0, elapsed: 6, playing: true), nil)
         eq("плеер: запуск", tracker.update(position: 1, elapsed: 7, playing: true), nil)
@@ -42,7 +51,7 @@ struct AppTests {
         _ = tracker.update(position: 0.5, elapsed: 44, playing: true)
         check("плеер: новая шкала времени", !tracker.needsRestart(at: 73))
         check("плеер: нет первого кадра", PlaybackTracker().needsRestart(at: 30))
-        reliability()
+        await reliability()
         await commandChecks()
         backupChecks()
         status()
@@ -77,11 +86,22 @@ struct AppTests {
     }
 
     @MainActor
-    static func reliability() {
+    static func reliability() async {
         let model = AppModel(background: false)
         model.demo = true
         model.status.running = true
         model.status.strategy = "fixture"
+        let export = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
+        do {
+            defer { try? FileManager.default.removeItem(at: export) }
+            try await model.writeQuality(to: export)
+            let unzip = Process()
+            unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+            unzip.arguments = ["-p", export.path]
+            let data = await Shell.execute(unzip, timeout: 5)
+            eq("ZIP: параметры", data.ok && data.out.contains("autofix"), true)
+            eq("ZIP: без личных данных", data.out.contains("fixture") || data.out.contains("/Users/") || data.out.contains("https://"), false)
+        } catch { eq("ZIP: создание", false, true) }
         model.youtube = .ok(nil)
         eq("429 не означает отказ сети", PageOutcome.classify(429, bytes: 0), .limited)
         eq("короткий HTML неоднозначен", PageOutcome.classify(200, bytes: 100), .short)

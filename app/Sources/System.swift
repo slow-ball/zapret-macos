@@ -155,6 +155,10 @@ enum Notifier {
 
     static func send(_ title: String, _ body: String, category: String? = nil) {
         guard Snapshot.folder == nil, available else { return }
+        if let category {
+            let key = ["stopped", "broken"].contains(category) ? "outages" : category
+            if UserDefaults.standard.object(forKey: "notify." + key) as? Bool == false { return }
+        }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body

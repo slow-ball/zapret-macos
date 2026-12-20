@@ -14,9 +14,15 @@ extension AppModel {
     /// The menu extra and launch at login must never initiate an update.
     func checkWhileOpen() async {
         guard canCheckAutomatically, Date() >= nextVersionCheck else { return }
-        await refreshStatus()
+        guard await refreshStatus() else { return }
         guard canCheckAutomatically, !status.version.isEmpty else { return }
         nextVersionCheck = Date().addingTimeInterval(900)
+        if pendingAtLaunch && status.autoupdate {
+            pendingAtLaunch = false
+            let result = await updateRun(["update", "--apply"], automatic: true)
+            if result.ok { await refreshStatus(); return }
+            guard canCheckAutomatically else { return }
+        }
         _ = await Shell.run(["pack", "foreground"], root: true)
         guard canCheckAutomatically else { return }
         nextVersionCheck = Date().addingTimeInterval(21600)
@@ -26,14 +32,12 @@ extension AppModel {
             return
         }
         guard canCheckAutomatically, status.autoupdate else { return }
-        let defaults = UserDefaults.standard
-        let last = defaults.object(forKey: "lastAutomaticInstall") as? Date ?? .distantPast
-        guard updateAvailable, Date().timeIntervalSince(last) >= 86400 else { return }
-        let result = await updateRun(["update", "--auto"], automatic: true)
-        if result.ok {
-            defaults.set(Date(), forKey: "lastAutomaticInstall")
-            await refreshStatus()
-        }
+        guard updateAvailable, let version = remoteVersion else { return }
+        let marker = "/opt/zapret-macos/pending-release/version"
+        if (try? String(contentsOfFile: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) == version { return }
+        let result = await Shell.run(["update", "--stage", version], root: true)
+        if !result.ok { nextVersionCheck = Date().addingTimeInterval(3600) }
+
     }
 
     /// the latest release: …/releases/latest redirects to …/releases/tag/vX.Y.Z. only released
