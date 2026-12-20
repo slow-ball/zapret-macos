@@ -334,6 +334,10 @@ auto_upload_check()
 watchdog_run()
 {
 	trim_logs
+	if [ "$RT" = /opt/zapret-macos ] && { [ -s /var/run/zapret-macos.pf-token ] || [ -s /var/db/zapret-macos.keepinit ]; } &&
+		! running && ! waiting && ! launchctl print "system/$NQ_LABEL" >/dev/null 2>&1; then
+		cleanup_network_state
+	fi
 	local fails new
 	if [ -s "$RT/check.lock" ] && kill -0 "$(cat "$RT/check.lock")" 2>/dev/null; then return 0; fi
 	if [ -f "$RT/pack.pending" ]; then cmd_pack recover || return 1; fi

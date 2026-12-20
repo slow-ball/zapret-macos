@@ -1,6 +1,10 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Скорость загрузки страницы YouTube снижается": "YouTube page downloads are slowing down",
+"Буфер YouTube заканчивается": "YouTube buffer is running low",
+"Возможен конфликт с VPN": "Possible VPN conflict",
+"YouTube и Discord недоступны через VPN. Проверьте маршрутизацию VPN.": "YouTube and Discord are unavailable via VPN. Check VPN routing.",
 "Открыть Telegram": "Open Telegram",
 "Telegram не найден": "Telegram not found",
 "Закрыть": "Close",
@@ -64,7 +68,7 @@ EN = {
 "Примените списки во вкладке сайтов": "Apply lists on the Sites tab",
 "Восстановить": "Restore",
 "Заменить настройки и списки?": "Replace settings and lists?",
-"Списки сайтов, избранное и сочетание клавиш. На Mac хранятся последние 30 копий.": "Site lists, favorites and keyboard shortcut. The last 30 copies are kept on this Mac.",
+"Настройки, списки и свои стратегии в одном файле. Импорт может изменить DNS и службы. Храним 30 копий.": "Settings, lists and custom strategies in one file. Import may change DNS and services. We keep 30 copies.",
 "Управлять": "Manage",
 "Импортировать…": "Import…",
 "Экспортировать…": "Export…",

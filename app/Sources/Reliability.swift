@@ -26,6 +26,8 @@ extension AppModel {
     func networkChanged() {
         chromeCheck = .distantPast
         if status.running { addQuality(QualityPoint(event: .network)) }
+        connectionTrend = ConnectionTrend()
+        vpnProbe?.cancel()
         networkRevision += 1
         networkChangedAt = Date()
         checkJob?.cancel()

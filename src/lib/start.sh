@@ -23,6 +23,11 @@ cmd_start()
 {
 	need_root start "$@"
 	installed || [ "$SRC" != "$RT" ] || die "zapret не установлен. Запустить zapret.command"
+	if [ "$1" = --select-only ]; then
+		[ -n "$2" ] && [[ $2 != *$'\n'* ]] && ! running && known_name "$2" || return 1
+		printf '%s\n' "$2" > "$CURRENT"
+		return
+	fi
 	local name=$1 auto=off was
 	was=$(current)
 	sync_runtime
@@ -188,6 +193,11 @@ cmd_game()
 cmd_vpn()
 {
 	case "$1" in
+		routes)
+			vpn_pause && vpn_route "$(dig +short +time=2 +tries=1 www.youtube.com A | grep -E '^[0-9.]+$' | head -1)" &&
+				vpn_route "$(dig +short +time=2 +tries=1 discord.com A | grep -E '^[0-9.]+$' | head -1)"
+			return ;;
+
 		keep)
 			need_root vpn keep
 			mkdir -p "$RT"

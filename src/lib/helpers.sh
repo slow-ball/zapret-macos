@@ -80,11 +80,23 @@ nfqws_stop()
 	for i in $(seq 25); do launchctl print system/$NQ_LABEL >/dev/null 2>&1 || break; sleep 0.2; done
 	pkill -f -- "$RT/nfqws/run.sh"
 	pkill -9 -x utunws
-	pfctl -a $NQ_ANCHOR -F all >/dev/null 2>&1
+	cleanup_network_state
+}
+
+cleanup_network_state()
+{
+	local token=/var/run/zapret-macos.pf-token
+	pfctl -a "$NQ_ANCHOR" -F all >/dev/null 2>&1
+	if [ -s "$token" ]; then
+		pfctl -X "$(cat "$token")" >/dev/null 2>&1
+		rm -f "$token"
+	fi
 	rm -f "$NQ_READY"
 	# run.sh restores the TCP connect timeout itself, unless it was killed
 	if [ -s /var/db/zapret-macos.keepinit ]; then
-		sysctl -w net.inet.tcp.keepinit="$(cat /var/db/zapret-macos.keepinit)" >/dev/null
+		if [ "$(sysctl -n net.inet.tcp.keepinit)" = 7000 ]; then
+			sysctl -w net.inet.tcp.keepinit="$(cat /var/db/zapret-macos.keepinit)" >/dev/null || return 1
+		fi
 		rm -f /var/db/zapret-macos.keepinit
 	fi
 }

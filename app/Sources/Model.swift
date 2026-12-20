@@ -13,6 +13,10 @@ final class AppModel {
     // MARK: Application
 
     var status = Status()
+    var connectionTrend = ConnectionTrend()
+    var vpnProbe: Task<Void, Never>?
+    var vpnNotified = false
+    var lastHealthyServices = Date.distantPast
     var events = LocalRecord.load("events", as: Activity.self)
     var measurements = LocalRecord.load("checks", as: Measurement.self)
     var busy = false
@@ -253,7 +257,9 @@ final class AppModel {
                 guard !busy, check?.finished != false, deep?.finished != false else { continue }
                 guard networkMonitor.currentPath.status == .satisfied else { continue }
                 guard await refreshStatus() else { continue }
-                guard installed, status.running, !status.vpn, generation == recoveryGeneration else { return }
+                guard installed, generation == recoveryGeneration else { return }
+                if status.vpn { await inspectVPN(); return }
+                guard status.running else { continue }
                 guard await Health.internetReady() else { continue }
                 guard !Task.isCancelled, !busy, !asleep, generation == recoveryGeneration else { return }
                 await checkHealth(force: true)
@@ -304,8 +310,13 @@ final class AppModel {
 
     private func notifyChanges(from old: Status, to new: Status) {
         guard !old.version.isEmpty else { return }
-        if old.vpn != new.vpn { networkChanged(); if !new.vpn { scheduleRecovery() } }
+        if old.vpn != new.vpn {
+            networkChanged()
+            if !new.vpn { vpnNotified = false }
+            scheduleRecovery()
+        }
         if old.strategy != new.strategy || old.running != new.running || old.pack != new.pack {
+            connectionTrend = ConnectionTrend()
             invalidatePlayback()
             if new.running { Task { await self.checkHealth() } }
         }

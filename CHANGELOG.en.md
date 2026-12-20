@@ -2,6 +2,9 @@
 
 ## 1.0.7
 
+- Transfer settings and custom strategies in one file.
+- Improved network recovery after waking from sleep.
+- Sustained slowdowns are recorded in the log.
 - YouTube TCP window adjustment is on by default for Windows strategies.
 - Adaptive mode accounts for failures and speed fluctuations.
 - The Telegram proxy closes stalled connections individually.

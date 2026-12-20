@@ -81,6 +81,7 @@ enum VideoProbe {
         let label = extended ? L("Длительный тест") : L("Проверка видео")
         let prefix = label + " · " + String(UUID().uuidString.prefix(5)) + " · "
         var tracker = PlaybackTracker()
+        var bufferTrend = BufferTrend()
         var detail = ""
         var result = "unknown"
         var nextReport = 15.0
@@ -124,6 +125,9 @@ enum VideoProbe {
                 detail =
                     String(format: " · t=%.1fs buffer=%.1fs", time, buffer)
                     + " · \(info["height"] as? Int ?? 0)p · \(transport) · dropped=\(info["dropped"] as? Int ?? 0) ready=\(info["ready"] as? Int ?? 0)"
+                if extended && bufferTrend.record(buffer, playing: info["playing"] as? Bool == true) {
+                    PlaybackLog.write(prefix + L("Буфер YouTube заканчивается") + detail)
+                }
                 if let event = tracker.update(position: time, elapsed: elapsed, playing: info["playing"] as? Bool == true) {
                     PlaybackLog.write(prefix + event + detail)
                 }

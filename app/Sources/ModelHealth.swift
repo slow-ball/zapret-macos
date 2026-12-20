@@ -90,6 +90,13 @@ extension AppModel {
             guard generation == videoGeneration, !Task.isCancelled else { return }
             videoTask = nil
             if eligible && !limited {
+                if page.isOK && discord.isOK { lastHealthyServices = Date() }
+                if let speed, connectionTrend.record(speed) {
+                    let note = L("Скорость загрузки страницы YouTube снижается")
+                    record(note)
+                    PlaybackLog.write(note)
+                    addQuality(QualityPoint(event: .slowdown))
+                }
                 addQuality(
                     QualityPoint(
                         speed: speed, latency: latency, video: mediaState, site: page.isOK ? true : page == .fail ? false : nil, gateway: discord, voice: voice)

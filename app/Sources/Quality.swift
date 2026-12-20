@@ -3,7 +3,7 @@ import Charts
 import UniformTypeIdentifiers
 
 struct QualityPoint: Codable, Identifiable {
-    enum Event: String, Codable { case sample, stall, chrome, network, reported }
+    enum Event: String, Codable { case sample, stall, chrome, network, reported, slowdown }
     let date: Date
     var id: Date { date }
     let event: Event

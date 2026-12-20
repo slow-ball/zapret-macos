@@ -83,25 +83,50 @@ dns_profile()
 EOF2
 }
 
-# removes the profiles of every provider (ours and those from their sites) except $1
+# Only profiles created by this installation are eligible for removal.
 dns_remove_others()
-{
-	local id theirs t
-	while IFS='|' read -r id _ _ _ theirs; do
-		[ "$id" = "$1" ] && continue
-		for t in "com.zapret-macos.dns.$id" $theirs; do
-			profiles remove -identifier "$t" >/dev/null 2>&1
-		done
-	done < <(dns_providers)
-}
-
-# our profiles only, for uninstall: one put from a provider's own site belongs to the user
-dns_remove_ours()
 {
 	local id
 	while IFS='|' read -r id _; do
-		profiles remove -identifier "com.zapret-macos.dns.$id" >/dev/null 2>&1
+		[ "$id" = "$1" ] && continue
+		profiles remove -identifier "com.zapret-macos.dns.$id" >/dev/null 2>&1 || :
 	done < <(dns_providers)
+}
+
+dns_remove_ours() { dns_remove_others ""; }
+
+# Plain DNS repair is distinct from a DoH profile. Preserve per-service settings.
+dns_snapshot()
+{
+	local svc=$1 path previous
+	[ -n "$svc" ] && [[ $svc != -* && $svc != *$'\n'* ]] || return 1
+	mkdir -p -m 700 "$RT/dns-original" || return 1
+	path=$RT/dns-original/$(printf '%s' "$svc" | shasum -a 256 | cut -d' ' -f1).txt
+	previous=$(LC_ALL=C networksetup -getdnsservers "$svc") || return 1
+	if [ "$previous" = $'1.1.1.1\n1.0.0.1\n8.8.8.8' ]; then return 0; fi
+	case "$previous" in
+		"There aren't any DNS Servers set on "*) previous=Empty ;;
+		*) printf '%s\n' "$previous" | awk '!/^[a-fA-F0-9:.%]+$/ {exit 1}' || return 1 ;;
+	esac
+	printf '%s\n%s\n' "$svc" "$previous" > "$path.tmp" && mv "$path.tmp" "$path"
+}
+
+dns_restore()
+{
+	local path svc current server failed=0
+	local -a servers
+	for path in "$RT"/dns-original/*.txt; do
+		[ -f "$path" ] && [ ! -L "$path" ] || continue
+		IFS= read -r svc < "$path" || { failed=1; continue; }
+		current=$(LC_ALL=C networksetup -getdnsservers "$svc") || { failed=1; continue; }
+		if [ "$current" = $'1.1.1.1\n1.0.0.1\n8.8.8.8' ]; then
+			servers=()
+			while IFS= read -r server; do servers+=("$server"); done < <(tail -n +2 "$path")
+			[ "${#servers[@]}" -gt 0 ] && networksetup -setdnsservers "$svc" "${servers[@]}" || { failed=1; continue; }
+		fi
+		rm -f "$path"
+	done
+	return "$failed"
 }
 
 # Probe the configured DoH endpoint with one A query for example.com. Verify the DNS header
@@ -171,7 +196,12 @@ cmd_dns()
 		probe) dns_probe "$2" ;;
 		status)
 			need_root dns status "$2"
-			local a
+			local a pending
+			pending=$(cat "$RT/dns.pending" 2>/dev/null)
+			if [ -n "$pending" ] && installed_profiles | grep -qxF "com.zapret-macos.dns.$pending"; then
+				dns_remove_others "$pending"
+				rm -f "$RT/dns.pending"
+			fi
 			a=$(dns_active)
 			if [ "$2" = --json ]; then
 				printf '{"dns":%s,"name":%s}\n' "$(jstr "$a")" "$(jstr "$(dns_field "$a" 2)")"
@@ -180,6 +210,8 @@ cmd_dns()
 			;;
 		off)
 			need_root dns off
+			dns_restore || return 1
+			rm -f "$RT/dns.pending"
 			dns_remove_others ""
 			dscacheutil -flushcache; killall -HUP mDNSResponder 2>/dev/null
 			log "dns off"
@@ -189,18 +221,18 @@ cmd_dns()
 			need_root dns "$1"
 			[ -n "$(dns_field "$1" 1)" ] || die "dns: %s" "$(dns_providers | cut -d"|" -f1 | tr "\n" " ")off status"
 			local f
-			f=/tmp/zapret-dns-$1.mobileconfig
+			f=$(mktemp -d /tmp/zapret-dns.XXXXXX) || return 1
+			chmod 711 "$f"
+			f=$f/$1.mobileconfig
 			dns_profile "$1" "$f"
 			chown "$(console_user)" "$f"
-			dns_remove_others "$1"
+			if [ "$(dns_active)" = "$1" ]; then rm -f "$f"; rmdir "$(dirname "$f")"; return 0; fi
+			echo "$1" > "$RT/dns.pending"
 			log "dns $1"
-			if [ "$(dns_active)" = "$1" ]; then
-				ok "DNS: %s" "$(dns_field "$1" 2)"
-				return
-			fi
 			# the profile appears in System Settings → Profiles (Device Management) and waits there
 			as_user open "$f"
 			sleep 1
+			rm -f "$f"; rmdir "$(dirname "$f")"
 			as_user open "x-apple.systempreferences:com.apple.Profiles-Settings.extension"
 			say "Профиль %s открыт в Системных настройках: дважды щёлкнуть по нему и нажать «Установить»." "$(dns_field "$1" 2)"
 			;;
@@ -217,6 +249,7 @@ dns_public()
 		/^\([0-9]+\) / { name = $0; sub(/^\([0-9]+\) /, "", name) }
 		index($0, "Device: " dev ")") { print name; exit }')
 	[ -n "$svc" ] || die "Не удалось найти активное подключение"
+	dns_snapshot "$svc" || return 1
 	networksetup -setdnsservers "$svc" 1.1.1.1 1.0.0.1 8.8.8.8 || die "Не удалось сменить DNS"
 	dscacheutil -flushcache; killall -HUP mDNSResponder 2>/dev/null
 	ok "DNS для «%s»: 1.1.1.1, 1.0.0.1, 8.8.8.8" "$svc"

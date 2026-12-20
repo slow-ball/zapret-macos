@@ -935,5 +935,38 @@ profile_fixture() (
 )
 check "профили: смена сети, возврат, ручной выбор" profile_fixture
 
+dns_restore_fixture()
+(
+	RT=$TMP/dns-restore
+	mkdir -p "$RT"
+	networksetup() {
+		case "$1" in
+			-getdnsservers) cat "$RT/current" ;;
+			-setdnsservers) shift 2; printf '%s\n' "$@" > "$RT/current" ;;
+		esac
+	}
+	echo 192.168.1.1 > "$RT/current"
+	dns_snapshot "Wi-Fi" || return 1
+	printf '1.1.1.1\n1.0.0.1\n8.8.8.8\n' > "$RT/current"
+	dns_snapshot "Wi-Fi" && dns_restore && grep -qx 192.168.1.1 "$RT/current" || return 1
+	dns_snapshot "Wi-Fi" || return 1
+	echo 9.9.9.9 > "$RT/current"
+	dns_restore && grep -qx 9.9.9.9 "$RT/current"
+)
+check "DNS: восстановление и ручная смена" dns_restore_fixture
+
+select_fixture()
+(
+	CURRENT=$TMP/selected
+	need_root() { :; }
+	installed() { return 0; }
+	known_name() { [ "$1" = demo ]; }
+	running() { return 1; }
+	cmd_start --select-only demo && ! cmd_start --select-only wrong || return 1
+	running() { return 0; }
+	! cmd_start --select-only demo && grep -qx demo "$CURRENT"
+)
+check "выбор без запуска только при остановленной службе" select_fixture
+
 echo "unit: $passed прошло, $failed не прошло"
 [ $failed = 0 ]

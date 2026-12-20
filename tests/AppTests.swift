@@ -190,6 +190,19 @@ struct AppTests {
             defer { try? FileManager.default.removeItem(at: root) }
             let a = root.appendingPathComponent("a")
             let b = root.appendingPathComponent("b")
+            var trend = ConnectionTrend()
+            let drops = [1000, 1000, 1000, 800, 600, 400].enumerated().map { trend.record($0.element, at: Date(timeIntervalSince1970: Double($0.offset * 60))) }
+            check("speed trend", drops == [false, false, false, false, false, true])
+            var buffer = BufferTrend()
+            check("buffer trend", (3...10).reversed().filter { buffer.record(Double($0), playing: true) } == [3])
+            var source = Status()
+            source.game = "off"
+            source.scope = "all"
+            let settings = PortableSettings(status: source, dns: "", custom: [], login: false)
+            let settingsData = try JSONEncoder().encode(settings)
+            let readback = try JSONDecoder().decode(PortableSettings.self, from: settingsData)
+            check("portable settings", readback.valid && readback.changes(from: source).isEmpty)
+            check("unknown DNS", !PortableSettings(status: source, dns: "unknown-provider", custom: [], login: false).valid)
             let previous = PreferencesCopy(sites: "a.example", exclusions: "b.example", favorites: [], hotkey: false)
             var copy = PreferencesCopy(sites: "# test\nc.example\n", exclusions: "d.example", favorites: ["demo"], hotkey: true)
             let data = try JSONEncoder().encode(copy)

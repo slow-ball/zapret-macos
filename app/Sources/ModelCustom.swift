@@ -1,7 +1,7 @@
 import Foundation
 
 /// One of the user's own strategies (custom): a name and one line of the engine's options
-struct CustomStrategy: Decodable, Identifiable, Equatable {
+struct CustomStrategy: Codable, Identifiable, Equatable {
     let name: String
     let options: String
     var id: String { name }

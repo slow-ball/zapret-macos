@@ -18,6 +18,7 @@ TOKEN_FILE=/var/run/zapret-macos.pf-token
 KEEPINIT_FILE=/var/db/zapret-macos.keepinit
 ENGINE_PID=
 GUARD_PID=
+GUARD_OWNER=/var/run/zapret-macos.guard
 
 flush_pf()
 {
@@ -29,17 +30,28 @@ flush_pf()
 	fi
 }
 
+restore_keepinit()
+{
+	local old
+	[ -s "$KEEPINIT_FILE" ] || return 0
+	old=$(cat "$KEEPINIT_FILE")
+	[[ $old =~ ^[0-9]+$ ]] || return 1
+	# Leave a later manual change intact.
+	if [ "$(/usr/sbin/sysctl -n net.inet.tcp.keepinit)" = 7000 ]; then
+		/usr/sbin/sysctl -w net.inet.tcp.keepinit="$old" >/dev/null || return 1
+	fi
+	rm -f "$KEEPINIT_FILE"
+}
+
 # shellcheck disable=SC2317,SC2329  # called by trap
 cleanup()
 {
 	trap - EXIT INT TERM HUP
 	flush_pf
-	rm -f /var/run/zapret-macos.nfqws-game /var/run/zapret-macos.nfqws-waiting
+	rm -f /var/run/zapret-macos.nfqws-game /var/run/zapret-macos.nfqws-waiting /var/run/zapret-macos.guard
 	[ -n "$GUARD_PID" ] && kill "$GUARD_PID" 2>/dev/null
-	if [ -s "$KEEPINIT_FILE" ]; then
-		/usr/sbin/sysctl -w net.inet.tcp.keepinit="$(cat "$KEEPINIT_FILE")" >/dev/null
-		rm -f "$KEEPINIT_FILE"
-	fi
+	rm -f "$GUARD_OWNER"
+	restore_keepinit
 	[ -n "$ENGINE_PID" ] && kill "$ENGINE_PID" 2>/dev/null && wait "$ENGINE_PID" 2>/dev/null
 }
 
@@ -68,6 +80,7 @@ RENET=0
 trap 'RELOAD=1' HUP
 trap 'RENET=1' USR1
 [ -x "$ENGINE" ] && [ -f "$CONF" ] || exit 1
+rm -f /var/run/zapret-macos.guard
 flush_pf
 pkill -9 -x utunws 2>/dev/null
 
@@ -115,10 +128,11 @@ start_engine()
 	ZAPRET_IFACE=$IFACE ZAPRET_GATEWAY_MAC=$GATEWAY_MAC ZAPRET_GATEWAY6_MAC=$GATEWAY6_MAC ZAPRET_UTUN_UNIT=51 \
 		ZAPRET_INBOUND=$inbound "$ENGINE" "@$CONF" 1>&2 &
 	ENGINE_PID=$!
+	echo "$$ $ENGINE_PID" > "$GUARD_OWNER"
 	until /sbin/ifconfig utun50 >/dev/null 2>&1; do
 		i=$((i + 1))
-		kill -0 "$ENGINE_PID" 2>/dev/null && [ $i -le 100 ] || return 1
-		sleep 0.1
+		kill -0 "$ENGINE_PID" 2>/dev/null && [ $i -le 108 ] || return 1
+		if [ $i -le 10 ]; then sleep 0.02; else sleep 0.1; fi
 	done
 	/sbin/ifconfig utun50 10.77.0.1 10.77.0.2 netmask 255.255.255.255 up
 }
@@ -128,8 +142,14 @@ start_engine || exit 1
 # if this script is killed with -9, drop the pf rules anyway: without utunws they would cut the traffic off
 (
 	while kill -0 $$ 2>/dev/null; do sleep 0.2; done
-	/sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1
-	pkill -x utunws
+	read -r owner child < "$GUARD_OWNER" || exit 0
+	[ "$owner" = "$$" ] || exit 0
+	flush_pf
+	restore_keepinit
+	if [ "$(cat "$GUARD_OWNER" 2>/dev/null)" = "$$ $child" ]; then
+		[ "$(ps -p "$child" -o command=)" = "$ENGINE @$CONF" ] && kill "$child" 2>/dev/null
+		rm -f "$GUARD_OWNER" /var/run/zapret-macos.nfqws-{waiting,game}
+	fi
 ) &
 GUARD_PID=$!
 # not a job of this shell: its end is not reported to the log
@@ -173,18 +193,22 @@ v6_ok() { "$@" curl -6 -s -o /dev/null -m 5 https://www.google.com/generate_204;
 
 # IPv6 through utunws when there is IPv6 at all and a test request as an ordinary user passes.
 # strategy tests (ZAPRET_NO_V6=1) skip it: it takes seconds, and IPv4 is enough for them
-V6=0
-if [ "$ZAPRET_NO_V6" != 1 ] && [ -n "$GATEWAY6_MAC" ] && v6_ok &&
-	/sbin/ifconfig utun50 inet6 fd00:7a70::1 fd00:7a70::2 prefixlen 128 2>/dev/null; then
-	V6=1
-fi
-load_rules $V6 || exit 1
-if [ $V6 = 1 ] && ! v6_ok sudo -u nobody; then
-	echo "IPv6 через utunws не работает, IPv6-сайты пойдут по IPv4" >&2
+configure_network()
+{
 	V6=0
-	load_rules 0 || exit 1
-fi
-echo $V6 > /var/run/zapret-macos.nfqws-ipv6
+	if [ "$ZAPRET_NO_V6" != 1 ] && [ -n "$GATEWAY6_MAC" ] && v6_ok &&
+		/sbin/ifconfig utun50 inet6 fd00:7a70::1 fd00:7a70::2 prefixlen 128 2>/dev/null; then
+		V6=1
+	fi
+	load_rules $V6 || exit 1
+	if [ $V6 = 1 ] && ! v6_ok sudo -u nobody; then
+		echo "IPv6 через utunws не работает, IPv6-сайты пойдут по IPv4" >&2
+		V6=0
+		load_rules 0 || exit 1
+	fi
+	echo $V6 > /var/run/zapret-macos.nfqws-ipv6
+}
+configure_network
 echo "${GAME:-off}" > /var/run/zapret-macos.nfqws-game
 touch /var/run/zapret-macos.nfqws-ready
 # every start is logged: diagnostics and repair see a service that starts over and over (crash_loop)
@@ -200,7 +224,7 @@ reload()
 	[ $V6 = 1 ] && /sbin/ifconfig utun50 inet6 fd00:7a70::1 fd00:7a70::2 prefixlen 128 2>/dev/null
 	# the rules name utun50, which is a new interface now
 	load_rules $V6 || exit 1
-		touch /var/run/zapret-macos.nfqws-ready
+	touch /var/run/zapret-macos.nfqws-ready
 }
 
 # another network (Wi-Fi, a cable, waking up, a VPN that took the default route): the engine starts
@@ -219,19 +243,15 @@ renet()
 	done
 	rm -f /var/run/zapret-macos.nfqws-waiting
 	start_engine || exit 1
-	# IPv6 stays only where the new network has it
-	[ -n "$GATEWAY6_MAC" ] || V6=0
-	[ $V6 = 1 ] && /sbin/ifconfig utun50 inet6 fd00:7a70::1 fd00:7a70::2 prefixlen 128 2>/dev/null
-	load_rules $V6 || exit 1
-	echo $V6 > /var/run/zapret-macos.nfqws-ipv6
-		touch /var/run/zapret-macos.nfqws-ready
+	configure_network
+	touch /var/run/zapret-macos.nfqws-ready
 	echo "$(date '+%F %T') сеть сменилась: $IFACE, шлюз $GATEWAY" >&2
 }
 
 net_ticks=0
 while true; do
-	if [ $RELOAD = 1 ]; then RELOAD=0; reload; fi
-	if [ $RENET = 1 ]; then RENET=0; renet; fi
+	if [ $RENET = 1 ]; then RENET=0; RELOAD=0; renet
+	elif [ $RELOAD = 1 ]; then RELOAD=0; reload; fi
 	kill -0 "$ENGINE_PID" 2>/dev/null || exit 1
 	# in the background: a signal interrupts wait, not sleep
 	sleep 2 &
@@ -245,6 +265,7 @@ while true; do
 	elif [ "$net_ticks" -ge 5 ]; then
 		net_ticks=0
 		mac=$(/usr/sbin/arp -n "$GATEWAY" 2>/dev/null | awk '/ at /{print $4; exit}')
-		case "$mac" in *:*:*:*:*:*) [ "$mac" = "$GATEWAY_MAC" ] || renet ;; esac
+		case "$mac" in *:*:*:*:*:*) [ "$mac" = "$GATEWAY_MAC" ] || { renet; continue; } ;; esac
+		if [ "$(route_get -inet6 | awk '/gateway:/{print $2; exit}')" != "$GATEWAY6" ]; then renet; fi
 	fi
 done

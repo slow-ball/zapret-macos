@@ -8,6 +8,7 @@ struct PreferencesCopy: Codable {
     let exclusions: String
     let favorites: [String]
     let hotkey: Bool
+    var portable: PortableSettings? = nil
     func writeLists(to a: URL, excluding b: URL, previous: PreferencesCopy) throws {
         try sites.write(to: a, atomically: true, encoding: .utf8)
         do { try exclusions.write(to: b, atomically: true, encoding: .utf8) } catch {
@@ -17,7 +18,8 @@ struct PreferencesCopy: Codable {
     static func decode(_ data: Data) throws -> PreferencesCopy {
         guard data.count <= 4_194_304 else { throw CocoaError(.fileReadTooLarge) }
         let copy = try JSONDecoder().decode(Self.self, from: data)
-        guard copy.format == 1, copy.favorites.count <= 1000, copy.favorites.allSatisfy({ $0.count <= 512 }),
+        guard ((copy.format == 1 && copy.portable == nil) || (copy.format == 2 && copy.portable?.valid == true)), copy.favorites.count <= 1000,
+            copy.favorites.allSatisfy({ $0.count <= 512 }),
             [copy.sites, copy.exclusions].allSatisfy({ text in
                 !text.utf8.contains(0)
                     && text.split(whereSeparator: \.isNewline).allSatisfy { line in
@@ -42,8 +44,9 @@ extension AppModel {
     func snapshotPreferences() throws -> PreferencesCopy {
         guard let a = listURL(false), let b = listURL(true), !demo else { throw CocoaError(.fileNoSuchFile) }
         let copy = PreferencesCopy(
+            format: 2,
             sites: try String(contentsOf: a, encoding: .utf8), exclusions: try String(contentsOf: b, encoding: .utf8), favorites: favorites.sorted(),
-            hotkey: HotKey.enabled)
+            hotkey: HotKey.enabled, portable: PortableSettings(status: status, dns: dns, custom: custom, login: loginItem))
         let data = try JSONEncoder().encode(copy)
         _ = try PreferencesCopy.decode(data)
         let fm = FileManager.default
@@ -65,7 +68,7 @@ extension AppModel {
         try FileManager.default.removeItem(at: Self.restoreMarker)
         loadLists()
         listsChanged = true
-        record(L("Настройки восстановлены"))
+
     }
 }
 
@@ -82,7 +85,7 @@ struct ArchiveControls: View {
                     Label("Резервные копии", systemImage: "clock.arrow.circlepath").font(.headline)
                     Spacer()
                     Menu {
-                        Button("Экспортировать…") { export() }
+                        Button("Экспортировать…") { Task { await export() } }
                         Button("Импортировать…") { choose() }
                         Divider()
                         ForEach(copies, id: \.self) { url in
@@ -94,7 +97,7 @@ struct ArchiveControls: View {
                     }.plainMenu()
                         .disabled(model.busy || model.check?.finished == false || model.deep?.finished == false)
                 }
-                Text("Списки сайтов, избранное и сочетание клавиш. На Mac хранятся последние 30 копий.").font(.caption).foregroundStyle(
+                Text("Настройки, списки и свои стратегии в одном файле. Импорт может изменить DNS и службы. Храним 30 копий.").font(.caption).foregroundStyle(
                     .secondary)
                 if !errorText.isEmpty { Text(errorText).font(.caption).foregroundStyle(Theme.bad) }
             }
@@ -104,13 +107,16 @@ struct ArchiveControls: View {
             ) {
                 if let copy = pending {
                     Button("Восстановить") {
-                        do {
-                            try model.restorePreferences(copy)
-                            hotkey = copy.hotkey
-                            model.show(L("Настройки восстановлены") + " · " + L("Примените списки во вкладке сайтов"))
-                            copies = AppModel.copies()
-                            errorText = ""
-                        } catch { errorText = error.localizedDescription }
+                        Task {
+                            do {
+                                try await model.importPreferences(copy)
+                                hotkey = copy.hotkey
+                                model.record(L("Настройки восстановлены"))
+                                model.show(model.listsChanged ? L("Примените списки во вкладке сайтов") : L("Настройки восстановлены"))
+                                copies = AppModel.copies()
+                                errorText = ""
+                            } catch { errorText = error.localizedDescription }
+                        }
                     }
                 }
             }
@@ -130,13 +136,17 @@ struct ArchiveControls: View {
         panel.allowedContentTypes = [.json]
         if panel.runModal() == .OK, let url = panel.url { read(url) }
     }
-    private func export() {
+    private func export() async {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "zapret.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
+            guard await model.refreshStatus() else { throw CocoaError(.fileReadUnknown) }
+            await model.refreshCustom()
+            await model.refreshDNS()
             let copy = try model.snapshotPreferences()
+            guard copy.portable?.valid == true else { throw CocoaError(.fileWriteUnknown) }
             try JSONEncoder().encode(copy).write(to: url, options: .atomic)
             copies = AppModel.copies()
             errorText = ""
