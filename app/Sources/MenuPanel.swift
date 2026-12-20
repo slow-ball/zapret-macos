@@ -329,6 +329,7 @@ extension Notification.Name {
 private struct StrategyPicker: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
     let favorites: Bool
     @State private var hovered: String?
     var body: some View {
@@ -343,13 +344,14 @@ private struct StrategyPicker: View {
                 }
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Закрыть")
             }.padding(.leading, 16).padding(.trailing, 8).frame(height: 42)
+            TextField("Поиск", text: $query).textFieldStyle(.roundedBorder).padding(.horizontal, 10).padding(.bottom, 6)
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if favorites {
-                        ForEach(model.favoriteStrategies) { row($0) }
+                        ForEach(model.favoriteStrategies.filter { $0.matches(query) }) { row($0) }
                     } else {
-                        row(Strategy.adaptive)
+                        if Strategy.adaptive.matches(query) { row(Strategy.adaptive) }
                         group("Windows-версия", model.strategies.filter { $0.isWindows })
                         group("macOS — свои и найденные", model.localMenuStrategies)
                     }
@@ -358,6 +360,7 @@ private struct StrategyPicker: View {
         }.frame(width: 284)
     }
     @ViewBuilder private func group(_ title: LocalizedStringKey, _ entries: [Strategy]) -> some View {
+        let entries = entries.filter { $0.matches(query) }
         if !entries.isEmpty {
             Text(title).font(.caption.bold()).foregroundStyle(.secondary).padding(.leading, 9).padding(.top, 8)
             ForEach(entries) { row($0) }

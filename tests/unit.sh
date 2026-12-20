@@ -484,6 +484,24 @@ done
 (umask 077; "$ROOT/build/pack.sh" "$TMP/pk" >/dev/null 2>&1)
 mkdir -p "$TMP/pk/x" && tar -xzf "$TMP/pk/pack.tar.gz" -C "$TMP/pk/x"
 check "пакет: собранный проходит проверку" pack_valid "$TMP/pk/x"
+pack_modes_fixture()
+(
+	RT=$TMP/candidate
+	mkdir -p "$RT"
+	cp -R "$TMP/pk/x" "$RT/pack.new"
+	game_mode() { echo off; }
+	scope() { echo smart; }
+	nfqws_conf() { echo "$(game_mode) $(scope)" > "$2"; }
+	nfqws_dry_run() { cat "$1" >> "$RT/results"; }
+	pack_preflight || return 1
+	n=$(awk 'END {print NR}' "$RT/pack.new/nfqws/strategies.tsv")
+	[ "$(grep -c '^all all$' "$RT/results")" -eq "$n" ] && [ "$(grep -c '^off smart$' "$RT/results")" -eq "$n" ] || return 1
+	nfqws_dry_run() { grep -qx 'all all' "$1"; }
+	! pack_preflight || return 1
+	printf 'missing\tMissing\n' >> "$RT/pack.new/nfqws/strategies.tsv"
+	! pack_valid "$RT/pack.new"
+)
+check "пакет: оба режима, отказ движка и отсутствие файла" pack_modes_fixture
 check "пакет: читается движком (nobody)" eq "$(find "$TMP/pk/x" ! -perm -o=r | head -1)" ""
 cp -R "$TMP/pk/x" "$TMP/pk/extra" && echo x > "$TMP/pk/extra/nfqws/run.sh"
 check "пакет: лишний файл — нет" eval '! pack_valid "$TMP/pk/extra" 2>/dev/null'

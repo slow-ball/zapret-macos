@@ -12,7 +12,7 @@ struct StrategiesPage: View {
                 title: "Стратегии",
                 subtitle: "Способы, которыми zapret обходит замедление. Какой работает у вашего провайдера, проще всего узнать автоподбором.")
             autopick
-            let pinned = model.favoriteStrategies
+            let pinned = model.favoriteStrategies.filter { $0.matches(search) }
             if !pinned.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Избранное", systemImage: "star.fill").font(.system(size: 18, weight: .bold, design: .rounded))
@@ -20,6 +20,11 @@ struct StrategiesPage: View {
                         LazyVStack(spacing: 0) {
                             ForEach(pinned) { s in
                                 StrategyRow(strategy: s, result: model.check?.results.first { $0.name == s.name })
+                                    .draggable(s.name)
+                                    .dropDestination(for: String.self) { names, _ in
+                                        guard names.count == 1, let source = names.first else { return false }
+                                        return withAnimation(Theme.spring) { model.moveFavorite(source, to: s.name) }
+                                    }
                                 if s.name != pinned.last?.name { Divider().padding(.leading, 12) }
                             }
                         }
@@ -86,7 +91,7 @@ struct StrategiesPage: View {
 
     private func group(_ kind: String, _ subtitle: LocalizedStringKey) -> some View {
         let items = model.strategies.filter {
-            $0.kind == kind && !isCustom($0.name) && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search))
+            $0.kind == kind && !isCustom($0.name) && $0.matches(search)
         }
         return section(kind, badge: kind, subtitle, count: items.count) {
             ForEach(items) { s in

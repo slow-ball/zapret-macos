@@ -8,7 +8,23 @@ extension AppModel {
     var favoriteStrategies: [Strategy] {
         guard !favorites.isEmpty else { return [] }
         var pending = favorites
-        return ([Strategy.adaptive] + strategies + custom.map { Strategy(name: $0.name) }).filter { pending.remove($0.name) != nil }
+        let entries = ([Strategy.adaptive] + strategies + custom.map { Strategy(name: $0.name) }).filter { pending.remove($0.name) != nil }
+        let byName = Dictionary(uniqueKeysWithValues: entries.map { ($0.name, $0) })
+        return favoriteOrder.compactMap { byName[$0] }
+    }
+
+    func saveFavoriteOrder(_ names: [String]) {
+        var rest = favorites
+        favoriteOrder = names.filter { rest.remove($0) != nil } + rest.sorted()
+        if !demo { UserDefaults.standard.set(favoriteOrder, forKey: "favoriteStrategies") }
+    }
+
+    func moveFavorite(_ source: String, to target: String) -> Bool {
+        guard source != target, let index = favoriteOrder.firstIndex(of: target), let old = favoriteOrder.firstIndex(of: source) else { return false }
+        var names = favoriteOrder
+        names.insert(names.remove(at: old), at: index)
+        saveFavoriteOrder(names)
+        return true
     }
 
     func refreshStrategies() async {

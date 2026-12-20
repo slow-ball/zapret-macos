@@ -15,11 +15,18 @@ struct PreferencesCopy: Codable {
             try previous.sites.write(to: a, atomically: true, encoding: .utf8); throw error
         }
     }
+    static func load(_ url: URL) throws -> Self {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let size = values.fileSize, size <= 4_194_304 else { throw CocoaError(.fileReadTooLarge) }
+        let input = try FileHandle(forReadingFrom: url)
+        defer { try? input.close() }
+        return try decode(input.read(upToCount: 4_194_305) ?? Data())
+    }
     static func decode(_ data: Data) throws -> PreferencesCopy {
         guard data.count <= 4_194_304 else { throw CocoaError(.fileReadTooLarge) }
         let copy = try JSONDecoder().decode(Self.self, from: data)
         guard ((copy.format == 1 && copy.portable == nil) || (copy.format == 2 && copy.portable?.valid == true)), copy.favorites.count <= 1000,
-            copy.favorites.allSatisfy({ $0.count <= 512 }),
+            copy.favorites.allSatisfy({ !$0.isEmpty && $0.count <= 512 && $0.rangeOfCharacter(from: .controlCharacters) == nil }),
             [copy.sites, copy.exclusions].allSatisfy({ text in
                 !text.utf8.contains(0)
                     && text.split(whereSeparator: \.isNewline).allSatisfy { line in
@@ -45,7 +52,7 @@ extension AppModel {
         guard let a = listURL(false), let b = listURL(true), !demo else { throw CocoaError(.fileNoSuchFile) }
         let copy = PreferencesCopy(
             format: 2,
-            sites: try String(contentsOf: a, encoding: .utf8), exclusions: try String(contentsOf: b, encoding: .utf8), favorites: favorites.sorted(),
+            sites: try String(contentsOf: a, encoding: .utf8), exclusions: try String(contentsOf: b, encoding: .utf8), favorites: favoriteOrder,
             hotkey: HotKey.enabled, portable: PortableSettings(status: status, dns: dns, custom: custom, login: loginItem))
         let data = try JSONEncoder().encode(copy)
         _ = try PreferencesCopy.decode(data)
@@ -64,6 +71,7 @@ extension AppModel {
         try JSONEncoder().encode(pending).write(to: Self.restoreMarker, options: .atomic)
         try copy.writeLists(to: a, excluding: b, previous: previous)
         favorites = Set(copy.favorites)
+        saveFavoriteOrder(copy.favorites)
         HotKey.enabled = copy.hotkey
         try FileManager.default.removeItem(at: Self.restoreMarker)
         loadLists()
@@ -128,7 +136,7 @@ struct ArchiveControls: View {
     private func read(_ url: URL) {
         do {
             guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 4_194_304 else { throw CocoaError(.fileReadTooLarge) }
-            pending = try PreferencesCopy.decode(Data(contentsOf: url))
+            pending = try PreferencesCopy.load(url)
         } catch { errorText = error.localizedDescription }
     }
     private func choose() {

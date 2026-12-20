@@ -49,6 +49,16 @@ final class AppModel {
     var youtubeReady = false
     var videoTask: Task<Void, Never>?
     var videoGeneration = 0
+    var engineMonitor = EngineMonitor()
+    var lastEngineInspection = Date.distantPast
+    var idleOnBattery: Bool {
+        poller == nil && economical
+            && min(
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown),
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved),
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown),
+                CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel)) > 300
+    }
     var lastHealth = Date.distantPast
     var telegramBusy = false
     var telegramClientRunning = AppModel.runningTelegram != nil
@@ -59,8 +69,12 @@ final class AppModel {
     var strategies: [Strategy] = []
     var found: [FoundSite] = []
     var ladderLive = LadderLive()
+    var favoriteOrder: [String] = {
+        var seen = Set<String>()
+        return (UserDefaults.standard.stringArray(forKey: "favoriteStrategies") ?? []).filter { seen.insert($0).inserted }
+    }()
     var favorites = Set(UserDefaults.standard.stringArray(forKey: "favoriteStrategies") ?? []) {
-        didSet { if !demo { UserDefaults.standard.set(Array(favorites), forKey: "favoriteStrategies") } }
+        didSet { saveFavoriteOrder(favoriteOrder) }
     }
     var check: CheckRun?
     var learning = false
@@ -283,6 +297,14 @@ final class AppModel {
                 if self.asleep || self.busy { continue }
                 if self.poller == nil { await self.refreshStatus() }
                 guard self.statusConfirmed else { continue }
+                await self.inspectEngine()
+                if self.videoTask == nil, self.playbackTest == nil, self.youtube != .unknown || self.discord != .unknown || self.voice != .unknown,
+                    Date().timeIntervalSince(self.lastHealth) > 720
+                {
+                    let checked = self.lastHealth
+                    self.invalidatePlayback()
+                    self.lastHealth = checked
+                }
                 await self.checkChrome()
                 if !self.status.running, let stopped = self.stoppedSince, !self.stoppedNotified, !self.status.vpn, self.check?.finished != false,
                     Date().timeIntervalSince(stopped) > 60
@@ -293,7 +315,8 @@ final class AppModel {
                 // the widget's container may appear after the app started
                 self.updateWidget()
                 // every 10 minutes: does YouTube still open?
-                if !self.offline, Date().timeIntervalSince(self.lastHealth) > (self.economical ? 1800 : 600), self.status.running, !self.status.vpn,
+                if !self.idleOnBattery, !self.offline, Date().timeIntervalSince(self.lastHealth) > (self.economical ? 1800 : 600), self.status.running,
+                    !self.status.vpn,
                     (!self.watchdogFresh || Date().timeIntervalSince(self.lastHealth) > 1800),
                     self.check?.finished != false
                 {
@@ -374,9 +397,10 @@ final class AppModel {
             .appendingPathComponent("Library/Containers/com.zapret-macos.app.widget/Data/Library/Application Support")
         guard FileManager.default.fileExists(atPath: dir.deletingLastPathComponent().path) else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let valid = statusConfirmed && status.running && !status.vpn && !offline
+        let valid = statusConfirmed && status.running && !status.vpn && !offline && videoTask == nil && Date().timeIntervalSince(lastHealth) <= 720
         let video = !valid || (videoTask != nil && !youtubeReady) ? nil : Self.playbackStatus(page: youtube, media: mediaState)
         let info: [String: Any] = [
+            "expires": valid ? lastHealth.timeIntervalSince1970 + 720 : 0,
             "running": statusConfirmed && status.running, "strategy": status.strategy, "engine": status.engine,
             "youtube": video.map { $0 as Any } ?? NSNull(),
             "voice": !valid || voice == .unknown || voice == .checking ? NSNull() : voice.isOK as Any,

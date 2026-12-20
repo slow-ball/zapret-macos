@@ -47,6 +47,9 @@ pack_list_ok() { ! grep -vE '^([#].*|\^?[a-z0-9.*_-]+|[0-9a-f.:]+(/[0-9]+)?|[[:s
 pack_valid()
 {
 	local d=$1 f rel l
+	[ -d "$d" ] && [ ! -L "$d" ] || return 1
+	[ -z "$(find "$d" ! -type f ! -type d)" ] || return 1
+	[ -z "$(find "$d" -type f -links +1)" ] || return 1
 	[[ $(cat "$d/STAMP" 2>/dev/null) =~ ^[0-9.]+[a-z]?\+[0-9]{8}\.[0-9]{4}$ ]] || return 1
 	[ -s "$d/nfqws/strategies.tsv" ] || return 1
 	while IFS= read -r f; do
@@ -64,8 +67,9 @@ pack_valid()
 			*) echo "pack: лишний файл $rel" >&2; return 1 ;;
 		esac
 	done < <(find "$d" -type f)
-	# no links, devices or other surprises
-	[ -z "$(find "$d" ! -type f ! -type d)" ] || return 1
+	while IFS=$'\t' read -r f _ || [ -n "$f" ]; do
+		[[ $f =~ ^[a-z0-9-]+$ ]] && [ -s "$d/nfqws/strategies/$f.conf.in" ] || return 1
+	done < "$d/nfqws/strategies.tsv"
 	awk -F'\t' 'NF != 2 || $1 !~ /^[a-z0-9-]+$/ || $2 !~ /^[A-Za-z0-9() _.-]+$/ || ids[$1]++ || names[$2]++ { bad = 1 } END { exit bad }' "$d/nfqws/strategies.tsv"
 }
 
@@ -122,17 +126,23 @@ pack_recover()
 # Keep the live catalog and its lists intact. Resolve candidate assets in a subshell.
 pack_preflight()
 (
-	local file name probe
+	local file name probe current_game current_scope mode
+	current_game=$(game_mode)
+	current_scope=$(scope)
 	probe=$(mktemp "$RT/.preflight.XXXXXX") || return 1
 	trap 'rm -f "$probe"' EXIT
 	nq_dir() { echo "$RT/pack.new/nfqws"; }
 	nq_tsv() { echo "$RT/pack.new/nfqws/strategies.tsv"; }
-	game_mode() { echo all; }
-	scope() { echo all; }
+	game_mode() { if [ "$mode" = full ]; then echo all; else echo "$current_game"; fi; }
+	scope() { if [ "$mode" = full ]; then echo all; else echo "$current_scope"; fi; }
 	while IFS=$'\t' read -r file name || [ -n "$file" ]; do
 		[ "$(head -1 "$RT/pack.new/nfqws/strategies/$file.conf.in")" = --flowseal-v2 ] || return 1
-		nfqws_conf "nfqws $name" "$probe" && [ -s "$probe" ] &&
-			! grep -Eq '@[A-Z_]+@' "$probe" && nfqws_dry_run "$probe" || { log "pack: rejected $file"; return 1; }
+		for mode in full current; do
+			if [ "$mode" = current ] && [ "$current_game:$current_scope" = all:all ]; then continue; fi
+			: > "$probe" || return 1
+			nfqws_conf "nfqws $name" "$probe" && [ -s "$probe" ] &&
+				! grep -Eq '@[A-Z_]+@' "$probe" && nfqws_dry_run "$probe" || { log "pack: rejected $file ($mode)"; return 1; }
+		done
 	done < "$RT/pack.new/nfqws/strategies.tsv"
 )
 

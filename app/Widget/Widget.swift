@@ -9,6 +9,15 @@ struct WidgetStatus: Decodable {
     var youtube: Bool?
     var discord: Bool?
     var voice: Bool?
+    var expires: Double?
+    func fresh(at time: Date) -> Self {
+        guard let expires, expires > time.timeIntervalSince1970 else {
+            var copy = self
+            copy.youtube = nil; copy.voice = nil; copy.discord = nil
+            return copy
+        }
+        return self
+    }
 }
 
 struct StatusEntry: TimelineEntry {
@@ -27,13 +36,17 @@ struct Provider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<StatusEntry>) -> Void) {
         // the app asks for a reload on every change; this is only a fallback
-        completion(Timeline(entries: [StatusEntry(date: .now, status: load())], policy: .after(.now.addingTimeInterval(900))))
+        let status = load()
+        var entries = [StatusEntry(date: .now, status: status)]
+        let deadline = Date(timeIntervalSince1970: status.expires ?? 0)
+        if deadline > .now { entries.append(StatusEntry(date: deadline, status: status.fresh(at: deadline))) }
+        completion(Timeline(entries: entries, policy: .after(.now.addingTimeInterval(900))))
     }
 
     private func load() -> WidgetStatus {
         let url = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support/status.json")
         guard let data = try? Data(contentsOf: url) else { return WidgetStatus() }
-        return (try? JSONDecoder().decode(WidgetStatus.self, from: data)) ?? WidgetStatus()
+        return (try? JSONDecoder().decode(WidgetStatus.self, from: data))?.fresh(at: .now) ?? WidgetStatus()
     }
 }
 

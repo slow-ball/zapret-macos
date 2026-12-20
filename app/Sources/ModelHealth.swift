@@ -85,10 +85,10 @@ extension AppModel {
             pageOutcome = outcome
             youtube = page
             if !limited { lastHealth = Date() }
-            updateWidget()
             _ = await (d, v)
             guard generation == videoGeneration, !Task.isCancelled else { return }
             videoTask = nil
+            updateWidget()
             if eligible && !limited {
                 if page.isOK && discord.isOK { lastHealthyServices = Date() }
                 if let speed, connectionTrend.record(speed) {

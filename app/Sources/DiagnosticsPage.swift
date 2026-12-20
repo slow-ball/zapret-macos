@@ -97,6 +97,8 @@ struct DiagnosticsPage: View {
                 Button(model.diagnostics.isEmpty ? "Проверить" : "Проверить снова") { Task { await model.runDiagnostics() } }
                     .buttonStyle(PillButtonStyle(tint: .white.opacity(0.95), text: ok ? Theme.ok : Theme.glow))
                     .disabled(model.diagRunning)
+                Button("Сохранить отчёт") { Task { await model.saveReport() } }
+                    .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).disabled(model.diagRunning)
                 Button("Сообщить о проблеме") { reportSheet = true }
                     .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.9))
             }

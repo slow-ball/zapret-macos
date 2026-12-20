@@ -34,6 +34,7 @@ struct JournalPage: View {
     @State private var source: Source = Source(rawValue: UserDefaults.standard.string(forKey: "journal") ?? "") ?? .zapret
     @Environment(AppModel.self) private var model
     @State private var clearing = false
+    @State private var problemsOnly = false
     @State private var search = ""
     @State private var lines: [String] = []
     /// the days the user folded away: a journal of weeks is easier to look through by days
@@ -60,6 +61,12 @@ struct JournalPage: View {
                     ForEach(Source.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
+                Button {
+                    problemsOnly.toggle()
+                } label: {
+                    Image(systemName: problemsOnly ? "exclamationmark.triangle.fill" : "exclamationmark.triangle")
+                        .foregroundStyle(problemsOnly ? Color.orange : Color.secondary)
+                }.buttonStyle(.plain).help("Только ошибки")
                 TextField("Поиск", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
                 Spacer()
                 Button {
@@ -155,12 +162,14 @@ struct JournalPage: View {
                 }
             }
         }
-        .task(id: Filter(lines: lines, search: search)) {
+        .task(id: Filter(lines: lines, search: search, problems: problemsOnly)) {
             let generation = revision
-            let filter = Filter(lines: lines, search: search)
+            let filter = Filter(lines: lines, search: search, problems: problemsOnly)
             let (matches, groups) = await Task.detached(priority: .userInitiated) {
                 let found = Array(
-                    filter.lines.reversed().lazy.filter { filter.search.isEmpty || $0.localizedCaseInsensitiveContains(filter.search) }.prefix(1000))
+                    filter.lines.reversed().lazy.filter {
+                        (filter.search.isEmpty || $0.localizedCaseInsensitiveContains(filter.search)) && (!filter.problems || JournalLine.problem($0))
+                    }.prefix(1000))
                 return (found, Self.days(found))
             }.value
             guard !Task.isCancelled, generation == revision, filter.search == search else { return }
@@ -197,6 +206,7 @@ struct JournalPage: View {
     private struct Filter: Equatable, Sendable {
         let lines: [String]
         let search: String
+        let problems: Bool
     }
     @State private var shown: [String] = []
 
@@ -214,6 +224,7 @@ struct JournalPage: View {
         /// 14:11:03; empty when the line has no time
         let time: String
         let text: String
+        var count = 1
     }
 
     /// "2026-12-09 14:11:03 start nfqws general": the date, the time and the rest
@@ -231,7 +242,12 @@ struct JournalPage: View {
             let date = line.count > 20 ? String(line.prefix(10)) : ""
             let key = date.range(of: #"^\d{4}-\d\d-\d\d$"#, options: .regularExpression) != nil ? date : ""
             if out.last?.date != key { out.append(Day(date: key)) }
-            out[out.count - 1].lines.append(l)
+            if out.last?.lines.last?.text == l.text {
+                let i = out[out.count - 1].lines.count - 1
+                out[out.count - 1].lines[i].count += 1
+            } else {
+                out[out.count - 1].lines.append(l)
+            }
         }
         return out
     }
@@ -307,7 +323,7 @@ private struct JournalDay: View {
             .onHover { hover = $0 }
             if open {
                 ForEach(Array(day.lines.enumerated()), id: \.offset) { i, line in
-                    JournalLine(time: line.time, text: line.text)
+                    JournalLine(time: line.time, text: line.count > 1 ? "\(line.text)  ×\(line.count)" : line.text)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 4)
                         .background(i % 2 == 1 ? Color.primary.opacity(0.03) : .clear)
@@ -328,18 +344,18 @@ private struct JournalLine: View {
             if !time.isEmpty {
                 Text(time).foregroundStyle(.tertiary).frame(width: 60, alignment: .leading)
             }
-            Text(text).foregroundStyle(isProblem ? AnyShapeStyle(Theme.bad) : AnyShapeStyle(.primary))
+            Text(text).foregroundStyle(Self.problem(text) ? AnyShapeStyle(Theme.bad) : AnyShapeStyle(.primary))
         }
         .font(.system(size: 11.5, design: .monospaced))
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var isProblem: Bool {
+    nonisolated static func problem(_ text: String) -> Bool {
         let t = text.lowercased()
         return [
             "видео остановилось", "загрузка видео прервалась", "отметил зависание", "playback stalled", "interrupted", "marked a stall", "не удалось",
-            "не запустился", "не работает", "недоступен", "error", "fail", "не найдена",
+            "не запустился", "не работает", "недоступен", "error", "fail", "timeout", "timed out", "ошибк", "сбой", "не найдена",
         ].contains { t.contains($0) }
     }
 }

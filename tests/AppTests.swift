@@ -109,6 +109,13 @@ struct AppTests {
         model.strategies = (1...4).map { Strategy(name: "nfqws general (ALT\($0))") }
         model.favorites = Set(model.strategies.map(\.name))
         eq("Меню: все избранные", model.favoriteStrategies.count, 4)
+        let first = model.strategies[0].name
+        let last = model.strategies[3].name
+        model.saveFavoriteOrder(model.strategies.map(\.name))
+        check("drag favorite", model.moveFavorite(last, to: first))
+        eq("favorite order", model.favoriteStrategies.first?.name, last)
+        check("unknown favorite", !model.moveFavorite("unknown", to: first))
+        check("menu search", model.strategies[0].matches(" general   alt1 "))
         model.strategies = []
 
         model.status.running = true
@@ -389,6 +396,18 @@ struct AppTests {
         eq("журнал: строке без времени нечего показывать", plain.time, "")
         eq("журнал: строка без времени целиком", plain.text, "просто строка")
 
+        var monitor = EngineMonitor()
+        for i in 1...6 { monitor.sample(pid: 8, rss: i * 16000, ready: true) }
+        check("sustained growth", monitor.warning != nil)
+        monitor.sample(pid: 9, rss: 4200, ready: false)
+        check("reset after restart", monitor.warning == nil)
+        for _ in 1...2 { monitor.sample(pid: 9, rss: 4300, ready: false) }
+        check("persistent problem", monitor.warning != nil)
+        monitor.sample(pid: 9, rss: 4300, ready: true)
+        check("ready again", monitor.warning == nil)
+        let repeats = JournalPage.days(["2026-12-09 10:00:02 error", "2026-12-09 10:00:01 error", "2026-12-08 10:00:01 error"])
+        eq("daily repeated messages", repeats.first?.lines.first?.count, 2)
+        eq("new day", repeats.count, 2)
         let days = JournalPage.days([
             "2026-12-09 10:00:01 старт", "2026-12-09 09:00:01 смена стратегии", "2026-12-08 23:59:59 стоп", "без времени",
         ])

@@ -45,6 +45,7 @@ jobs:
       - name: install
         run: |
           sudo "$Z" install --no-app
+          python3 tests/runtime_permissions.py
           ! test -e /opt/zapret
           pgrep -x utunws
           curl -fsS -o /dev/null -m 20 https://www.google.com/

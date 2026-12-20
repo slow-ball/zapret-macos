@@ -1,6 +1,10 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Сохранить отчёт": "Save report",
+"Только ошибки": "Errors only",
+"Движок не готов к работе": "Engine is not ready",
+"Память движка растёт": "Engine memory usage is rising",
 "Скорость загрузки страницы YouTube снижается": "YouTube page downloads are slowing down",
 "Буфер YouTube заканчивается": "YouTube buffer is running low",
 "Возможен конфликт с VPN": "Possible VPN conflict",

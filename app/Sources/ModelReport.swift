@@ -10,6 +10,14 @@ extension AppModel {
         return reportSnapshot()
     }
 
+    func saveReport() async {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "zapret-report.txt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let report = await buildReport()
+        do { try report.write(to: url, atomically: true, encoding: .utf8) } catch { show(error.localizedDescription) }
+    }
+
     func reportSnapshot() -> String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         var arch = utsname()
@@ -73,6 +81,7 @@ extension AppModel {
         }
         lines.append("Network #\(networkRevision) · video=\(mediaState)")
         lines.append("Events: \(events.count) · checks: \(measurements.count)")
+        if let warning = engineMonitor.warning { lines.append(warning) }
         return Self.scrub(lines.joined(separator: "\n"))
     }
 
