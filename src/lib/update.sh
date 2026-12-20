@@ -203,7 +203,10 @@ cmd_uninstall()
 	# the DNS for neural networks would stay in the system without the app that switches it off
 	dns_restore || return 1
 	dns_remove_ours
-	if running || telegram_running || launchctl print "system/$WD_LABEL" >/dev/null 2>&1; then return 1; fi
+	if running || telegram_running || launchctl print "system/$WD_LABEL" >/dev/null 2>&1 ||
+		launchctl print "system/$NQ_LABEL" >/dev/null 2>&1 || launchctl print "system/$TG_LABEL" >/dev/null 2>&1; then return 1; fi
+	rm -f "$LEARN_BG" /var/run/zapret-macos.guard
+	rmdir /var/run/zapret-macos.telegram.lock 2>/dev/null || :
 	rm -f /var/run/zapret-macos.nfqws-{game,ipv6,waiting} "$LOG" "$NQ_LOG" /var/log/zapret-macos-telegram.log
 	rm -f /etc/sudoers.d/zapret-macos
 	rm -rf "$RT"

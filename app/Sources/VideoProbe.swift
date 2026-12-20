@@ -61,6 +61,12 @@ enum VideoProbe {
                 if (v.ended) return {state:"ended", time:v.currentTime, buffer:0};
                 if (v.paused) v.play().catch(() => {});
 
+                if (!v.zapretCounters) {
+                    const counts = {waiting:0, stalled:0, abort:0, loadstart:0};
+                    v.zapretCounters = counts;
+                    for (const event of Object.keys(counts))
+                        v.addEventListener(event, () => counts[event]++);
+                }
                 const quality = v.getVideoPlaybackQuality?.();
                 const frames = v.getVideoPlaybackQuality?.().totalVideoFrames || v.webkitDecodedFrameCount || 0;
                 let buffer = 0;
@@ -68,12 +74,17 @@ enum VideoProbe {
                     if(v.buffered.start(i)<=v.currentTime && v.buffered.end(i)>=v.currentTime)
                         buffer = v.buffered.end(i)-v.currentTime;
                 }
-                const protocols = performance.getEntriesByType("resource")
-                    .filter(r => r.name.includes(".googlevideo.com/") && ["h2","h3","http/1.1"].includes(r.nextHopProtocol));
+                const resources = performance.getEntriesByType("resource").filter(r => {
+                    try { return new URL(r.name).hostname.endsWith(".googlevideo.com"); } catch { return false; }
+                });
+                const protocols = resources.filter(r => ["h2","h3","http/1.1"].includes(r.nextHopProtocol));
+                const last = resources.at(-1);
                 const state = v.error ? "failed" : v.currentTime > 2 && frames > 15 && v.readyState >= 3
                     ? "played" : v.currentTime > 0 || v.buffered.length ? "stalled" : "unknown";
                 return {state, time:v.currentTime, buffer, height:v.videoHeight, dropped:quality?.droppedVideoFrames || 0,
                     ready:v.readyState, playing:!v.paused && !v.seeking && !v.ended,
+                    ...v.zapretCounters, network:v.networkState, requests:resources.length,
+                    gap:last ? Math.round((performance.now()-last.responseEnd)/1000) : -1,
                     proto:protocols.at(-1)?.nextHopProtocol || "-", error:v.error?.code || 0};
             })()
             """
@@ -106,6 +117,7 @@ enum VideoProbe {
         while extended || ProcessInfo.processInfo.systemUptime - start < 12 {
             if cancelled() || Task.isCancelled { result = "cancelled"; return "unknown" }
             if extended && tracker.needsRestart(at: ProcessInfo.processInfo.systemUptime - start) {
+                detail += " · no-progress=30s"
                 result = tracker.stalled ? "stalled" : "unknown"
                 report(result)
                 break
@@ -125,6 +137,10 @@ enum VideoProbe {
                 detail =
                     String(format: " · t=%.1fs buffer=%.1fs", time, buffer)
                     + " · \(info["height"] as? Int ?? 0)p · \(transport) · dropped=\(info["dropped"] as? Int ?? 0) ready=\(info["ready"] as? Int ?? 0)"
+                if extended {
+                    let keys = ["network", "waiting", "stalled", "abort", "loadstart", "requests", "gap"]
+                    detail += " · " + keys.map { "\($0)=\(info[$0] as? Int ?? -1)" }.joined(separator: " ")
+                }
                 if extended && bufferTrend.record(buffer, playing: info["playing"] as? Bool == true) {
                     PlaybackLog.write(prefix + L("Буфер YouTube заканчивается") + detail)
                 }

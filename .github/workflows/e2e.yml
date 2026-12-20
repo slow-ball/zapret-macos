@@ -300,6 +300,9 @@ jobs:
           ! pgrep -x utunws
           sudo "$Z" uninstall --yes
           for p in /opt/zapret-macos /etc/sudoers.d/zapret-macos; do ! test -e "$p" || { echo "left: $p"; exit 1; }; done
+          for p in /var/run/zapret-macos.* /var/db/zapret-macos.keepinit /var/log/zapret-macos*.log; do
+            if test -e "$p"; then echo "left: $p"; exit 1; fi
+          done
           ! ls /Library/LaunchDaemons | grep -i zapret
           ! sudo pfctl -a com.apple/zapret-macos -s rules 2>/dev/null | grep .
           ! pgrep -f tg_ws_proxy

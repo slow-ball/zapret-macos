@@ -18,6 +18,26 @@ enum Health {
     }()
 
     /// DPI often lets the first ~16 KB through and then stalls, so the whole page must arrive
+    static func videoEndpoint() async -> String {
+        var request = URLRequest(url: URL(string: "https://redirector.googlevideo.com/generate_204")!)
+        request.timeoutInterval = 4
+        request.httpMethod = "HEAD"
+        let start = ProcessInfo.processInfo.systemUptime
+        do {
+            let (_, response) = try await session.data(for: request)
+            let ms = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+            return "HTTP \( (response as? HTTPURLResponse)?.statusCode ?? 0) · \(ms) ms"
+        } catch let error as URLError {
+            switch error.code {
+            case .timedOut: return "timeout"
+            case .cannotFindHost, .dnsLookupFailed: return "DNS"
+            case .networkConnectionLost: return "connection lost"
+            case .notConnectedToInternet: return "offline"
+            case .secureConnectionFailed: return "TLS"
+            default: return "URL \(error.errorCode)"
+            }
+        } catch { return "unknown" }
+    }
     static func internetReady() async -> Bool {
         var request = URLRequest(url: URL(string: "https://www.apple.com/library/test/success.html")!)
         request.timeoutInterval = 3

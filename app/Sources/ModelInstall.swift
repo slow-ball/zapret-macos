@@ -59,6 +59,19 @@ extension AppModel {
 
     /// removes zapret itself (with the password dialog: irreversible, so never passwordless);
     /// with everything, the app and the project folder go to the Trash too
+    nonisolated static func uninstallItems(support: URL, caches: URL, project: String) -> [URL] {
+        let fm = FileManager.default
+        var items = [URL]()
+        let cache = caches.appendingPathComponent("com.zapret-macos.app")
+        if (try? cache.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false { items.append(cache.appendingPathComponent("release")) }
+        if (try? support.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false {
+            let bundled = support.appendingPathComponent("project")
+            if !project.isEmpty && URL(fileURLWithPath: project).standardizedFileURL.path == bundled.path { items.append(bundled) }
+            for name in ["YouTube.log", "backups", "menubar"] { items.append(support.appendingPathComponent(name)) }
+        }
+        return items.filter { fm.fileExists(atPath: $0.path) && (try? $0.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false }
+    }
+
     func uninstallZapret(everything: Bool) async {
         busy = true
         let r = await Shell.admin(Shell.script, ["uninstall", "--yes"])
@@ -72,18 +85,16 @@ extension AppModel {
             var items = [Bundle.main.bundleURL]
             let fm = FileManager.default
             let support = URL.applicationSupportDirectory.appendingPathComponent("zapret-macos")
-            let bundled = support.appendingPathComponent("project")
-            if URL(fileURLWithPath: status.project).standardizedFileURL.path == bundled.path && fm.fileExists(atPath: bundled.path) { items.append(bundled) }
-            for name in ["YouTube.log", "backups"] {
-                let file = support.appendingPathComponent(name)
-                if fm.fileExists(atPath: file.path) { items.append(file) }
-            }
+            items += Self.uninstallItems(support: support, caches: URL.cachesDirectory, project: status.project)
             do {
                 _ = try await NSWorkspace.shared.recycle(items)
                 if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
                 let widget = fm.homeDirectoryForCurrentUser.appendingPathComponent(
                     "Library/Containers/com.zapret-macos.app.widget/Data/Library/Application Support/status.json")
                 if fm.fileExists(atPath: widget.path) { try fm.removeItem(at: widget) }
+                if (try? fm.contentsOfDirectory(atPath: support.path))?.isEmpty == true {
+                    try? fm.removeItem(at: support)
+                }
                 NSApp.terminate(nil)
             } catch { show(error.localizedDescription) }
         } else {

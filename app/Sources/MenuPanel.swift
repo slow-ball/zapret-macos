@@ -63,13 +63,12 @@ struct MenuPanel: View {
         .animation(Theme.spring, value: model.toast)
         .onAppear {
             model.startPolling("MenuPanel")
-            Task { await model.checkHealth() }
-            Task { await model.refreshDNS() }
-            // the list of strategies too: the panel shows the running one by name, and the list may
-            // not be loaded yet when the panel opens for the first time
+
         }
         .onDisappear { model.stopPolling("MenuPanel") }
         .task { await model.refreshStrategies() }
+        .task { await model.refreshDNS() }
+        .task { await model.checkHealth() }
     }
 
     private var header: some View {

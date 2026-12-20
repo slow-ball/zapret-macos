@@ -61,6 +61,7 @@ struct SettingsPage: View {
                     text: "Проверяет YouTube каждые 5 минут. В адаптивном режиме запоминает настройки для каждой сети."
                 ) {
                     toggle(s.autofix) { v in Task { await model.setAutofix(v) } }
+                        .help("Запоминает рабочие настройки каждой сети в авторежиме. Ручной выбор сохраняется.")
                 }
                 SettingsRow(
                     symbol: "arrow.down.circle", tint: Theme.lagoon, title: "Автообновление",
@@ -84,6 +85,7 @@ struct SettingsPage: View {
                         }
                     }
                     toggle(s.packOn) { v in Task { await model.setPacks(v) } }
+                        .help("Обновляет стратегии отдельно от приложения. Перед заменой проверяет их совместимость.")
                 }
             }
             SettingsGroup(title: "Уведомления") {
@@ -108,6 +110,7 @@ struct SettingsPage: View {
                     text: "Проверяет независимые адреса парами. Может повлиять на результаты.", last: true
                 ) {
                     Toggle("", isOn: $pairedChecks).labelsHidden().toggleStyle(.switch)
+                        .help("Проверяет два адреса одновременно. Для точных замеров на медленной сети лучше выключить.")
                 }
             }
             SettingsGroup(title: "Сеть") {
@@ -117,6 +120,7 @@ struct SettingsPage: View {
                     last: true
                 ) {
                     toggle(s.vpnKeep) { v in Task { await model.setVPNKeep(v) } }
+                        .help("Оставляет zapret включённым при подключении VPN. Полезно, если через VPN идут только отдельные сайты.")
                 }
             }
             SettingsGroup(title: "Сервисы") {
@@ -131,6 +135,7 @@ struct SettingsPage: View {
                     text: "Для 4K: адаптивная сама подбирает скорость видео по TCP, а у QUIC её не измерить"
                 ) {
                     toggle(!s.videoQuic) { v in Task { await model.setVideoTCP(v) } }
+                        .help("Позволяет измерять скорость видео в адаптивном режиме.")
                         .disabled(s.strategy != Strategy.adaptive.name)
                 }
                 SettingsRow(
@@ -138,6 +143,7 @@ struct SettingsPage: View {
                     text: "Регулирует окно TCP на видеосерверах YouTube. Действует только для стратегий Windows."
                 ) {
                     toggle(s.videoWindow) { v in Task { await model.setVideoWindow(v) } }
+                        .help("Попробуйте выключить, если видео на стратегии Windows часто останавливается.")
                         .disabled(!s.strategy.hasPrefix("nfqws "))
                 }
                 SettingsRow(

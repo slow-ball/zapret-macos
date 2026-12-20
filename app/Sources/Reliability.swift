@@ -68,7 +68,22 @@ extension AppModel {
         return nil
     }
 
+    func inspectStall() {
+        guard !demo, Snapshot.folder == nil, !asleep, status.running, !status.vpn, Date().timeIntervalSince(lastStallProbe) >= 30 else { return }
+        lastStallProbe = Date()
+        let revision = networkRevision
+        let generation = videoGeneration
+        Task {
+            async let internet = Health.internetReady()
+            async let video = Health.videoEndpoint()
+            let (online, endpoint) = await (internet, video)
+            guard revision == networkRevision, generation == videoGeneration, !asleep else { return }
+            PlaybackLog.write("Googlevideo 204 · \(endpoint) · Apple HTTP · \(online ? "OK" : "fail")")
+        }
+    }
+
     func markStall() {
+        inspectStall()
         func ago(_ date: Date?) -> String {
             guard let date, date != .distantPast else { return "-" }
             return "\(max(0,Int(Date().timeIntervalSince(date))))s"

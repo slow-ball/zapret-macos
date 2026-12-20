@@ -935,7 +935,7 @@ stage_fixture() (
 check "обновление: отложенная установка и повторная проверка" stage_fixture
 
 profile_fixture() (
-	RT="$TMP/network"; CONF="$RT/nfqws.conf"; IFACE=en0; GATEWAY_MAC=a
+	RT="$TMP/network"; CONF="$RT/nfqws.conf"; IFACE=en0; GATEWAY_MAC=a; GATEWAY=192.0.2.254; PROFILE_DHCP=
 	mkdir -p "$RT/lists"; touch "$RT/autofix"
 	echo --ladder=1 > "$CONF"
 	echo rungs > "$RT/lists/ladder-rungs.txt"
@@ -946,6 +946,10 @@ profile_fixture() (
 	echo 'example.org 2' > "$RT/lists/ladder.txt"
 	profile_remember || return 1
 	GATEWAY_MAC=a
+	profile_enter && grep -qx 'example.org 1' "$RT/lists/ladder.txt" || return 1
+	PROFILE_DHCP=192.0.2.1
+	profile_enter && [ ! -s "$RT/lists/ladder.txt" ] || return 1
+	PROFILE_DHCP=
 	profile_enter && grep -qx 'example.org 1' "$RT/lists/ladder.txt" || return 1
 	echo --flowseal-v2 > "$CONF"
 	GATEWAY_MAC=b
@@ -985,6 +989,36 @@ select_fixture()
 	! cmd_start --select-only demo && grep -qx demo "$CURRENT"
 )
 check "выбор без запуска только при остановленной службе" select_fixture
+
+uninstall_fixture()
+(
+	# Record every target, never issue a removal or service command on this Mac.
+	RT=$TMP/uninstall
+	mkdir -p "$RT"
+	HOSTS_FILE=$RT/hosts
+	touch "$HOSTS_FILE"
+	LEARN_BG=$RT/learn.pid
+	need_root() { :; }
+	background_job() { :; }
+	nfqws_stop() { :; }
+	launchctl() { [ "$1" = bootout ]; }
+	running() { return 1; }
+	telegram_running() { return 1; }
+	dns_restore() { echo restore >> "$RT/steps"; }
+	dns_remove_ours() { echo profiles >> "$RT/steps"; }
+	ok() { :; }
+	rm() { printf '%s\n' "$@" >> "$RT/steps"; }
+	rmdir() { printf '%s\n' "$@" >> "$RT/steps"; }
+	cmd_uninstall --yes || return 1
+	for item in restore profiles "$NQ_PLIST" "$TG_PLIST" "$LEARN_BG" /var/run/zapret-macos.guard /var/run/zapret-macos.telegram.lock /etc/sudoers.d/zapret-macos; do
+		grep -Fxq "$item" "$RT/steps" || return 1
+	done
+	[ "$(tail -1 "$RT/steps")" = "$RT" ] || return 1
+	: > "$RT/steps"
+	telegram_running() { return 0; }
+	! cmd_uninstall --yes && ! grep -Fxq "$RT" "$RT/steps"
+)
+check "удаление: очистка и защита работающих процессов" uninstall_fixture
 
 echo "unit: $passed прошло, $failed не прошло"
 [ $failed = 0 ]

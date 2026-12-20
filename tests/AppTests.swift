@@ -210,6 +210,20 @@ struct AppTests {
             let readback = try JSONDecoder().decode(PortableSettings.self, from: settingsData)
             check("portable settings", readback.valid && readback.changes(from: source).isEmpty)
             check("unknown DNS", !PortableSettings(status: source, dns: "unknown-provider", custom: [], login: false).valid)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            for name in ["project", "backups", "menubar", "keep", "com.zapret-macos.app/release"] {
+                try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
+            }
+            try FileManager.default.createSymbolicLink(
+                at: folder.appendingPathComponent("YouTube.log"), withDestinationURL: folder.appendingPathComponent("keep"))
+            let plan = AppModel.uninstallItems(support: folder, caches: folder, project: folder.appendingPathComponent("project").path)
+            eq("uninstall owned files", plan.map(\.lastPathComponent).sorted(), ["backups", "menubar", "project", "release"])
+            check(
+                "uninstall external project",
+                !AppModel.uninstallItems(support: folder, caches: folder, project: "/external").contains { $0.lastPathComponent == "project" })
+            for file in plan { try FileManager.default.removeItem(at: file) }
+            check("uninstall keeps unrelated data", FileManager.default.fileExists(atPath: folder.appendingPathComponent("keep").path))
             let previous = PreferencesCopy(sites: "a.example", exclusions: "b.example", favorites: [], hotkey: false)
             var copy = PreferencesCopy(sites: "# test\nc.example\n", exclusions: "d.example", favorites: ["demo"], hotkey: true)
             let data = try JSONEncoder().encode(copy)

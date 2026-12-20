@@ -1,6 +1,12 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Проверяет два адреса одновременно. Для точных замеров на медленной сети лучше выключить.": "Checks two addresses at once. Turn this off for accurate measurements on a slow network.",
+"Попробуйте выключить, если видео на стратегии Windows часто останавливается.": "Try turning this off if video often stalls with a Windows strategy.",
+"Позволяет измерять скорость видео в адаптивном режиме.": "Enables video speed measurement in adaptive mode.",
+"Оставляет zapret включённым при подключении VPN. Полезно, если через VPN идут только отдельные сайты.": "Keeps zapret running alongside a VPN that handles only some sites.",
+"Обновляет стратегии отдельно от приложения. Перед заменой проверяет их совместимость.": "Updates strategies separately and checks compatibility before installing them.",
+"Запоминает рабочие настройки каждой сети в авторежиме. Ручной выбор сохраняется.": "Remembers settings per network in automatic mode. Manual selection stays in place.",
 "Сохранить отчёт": "Save report",
 "Только ошибки": "Errors only",
 "Движок не готов к работе": "Engine is not ready",

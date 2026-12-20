@@ -131,7 +131,8 @@ extension AppModel {
                         extended: true,
                         onState: { [self] value in
                             guard generation == videoGeneration, !Task.isCancelled, status.running, !status.vpn, status.strategy == name else { return }
-                            if value == "stalled" && mediaState != value { addQuality(QualityPoint(event: .stall)) }
+                            if value == "stalled" && mediaState != value { addQuality(QualityPoint(event: .stall)); inspectStall() }
+                            if value == "failed" { inspectStall() }
                             let result = CheckResult(
                                 name: name, ok: value == "played", kbps: 0, voice: false, media: value, voiceTested: false, tlsTested: false)
                             mediaEvidence = Measurement(result: result, excluded: "")

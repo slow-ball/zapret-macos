@@ -59,6 +59,7 @@ final class AppModel {
                 CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown),
                 CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel)) > 300
     }
+    var lastStallProbe = Date.distantPast
     var lastHealth = Date.distantPast
     var telegramBusy = false
     var telegramClientRunning = AppModel.runningTelegram != nil
@@ -214,10 +215,11 @@ final class AppModel {
 
     func refresh(includeStatus: Bool = true) async {
         if includeStatus { await refreshStatus() }
-        await refreshStrategies()
-        await refreshFound()
-        await refreshCustom()
-        await checkHealth(force: true)
+        async let catalog: Void = refreshStrategies()
+        async let discovered: Void = refreshFound()
+        async let personal: Void = refreshCustom()
+        async let services: Void = checkHealth(force: true)
+        _ = await (catalog, discovered, personal, services)
     }
 
     @discardableResult

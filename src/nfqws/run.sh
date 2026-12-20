@@ -48,7 +48,7 @@ cleanup()
 {
 	trap - EXIT INT TERM HUP
 	flush_pf
-	rm -f /var/run/zapret-macos.nfqws-game /var/run/zapret-macos.nfqws-waiting /var/run/zapret-macos.guard
+	rm -f /var/run/zapret-macos.nfqws-game /var/run/zapret-macos.nfqws-waiting
 	[ -n "$GUARD_PID" ] && kill "$GUARD_PID" 2>/dev/null
 	rm -f "$GUARD_OWNER"
 	restore_keepinit
@@ -101,6 +101,7 @@ detect_net()
 	/sbin/ping -c 1 -t 1 "$GATEWAY" >/dev/null 2>&1
 	GATEWAY_MAC=$(/usr/sbin/arp -n "$GATEWAY" | awk '/ at /{print $4; exit}')
 	case "$GATEWAY_MAC" in *:*:*:*:*:*) ;; *) return 1 ;; esac
+	PROFILE_DHCP=$(/usr/sbin/ipconfig getoption "$IFACE" server_identifier 2>/dev/null)
 	GATEWAY6=$(route_get -inet6 | awk '/gateway:/{print $2; exit}')
 	GATEWAY6_MAC=
 	[ -n "$GATEWAY6" ] && GATEWAY6_MAC=$(/usr/sbin/ndp -n "$GATEWAY6" 2>/dev/null |
@@ -236,6 +237,7 @@ renet()
 	/sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1
 	kill "$ENGINE_PID" 2>/dev/null
 	wait "$ENGINE_PID" 2>/dev/null
+	if [ "$ZAPRET_NO_V6" != 1 ] && [ "$CONF" = "$RT/nfqws.conf" ]; then profile_remember; fi
 	touch /var/run/zapret-macos.nfqws-waiting
 	until detect_net; do
 		sleep 2 &
