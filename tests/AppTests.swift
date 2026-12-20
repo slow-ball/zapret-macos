@@ -97,6 +97,20 @@ struct AppTests {
     static func reliability() async {
         let model = AppModel(background: false)
         model.demo = true
+        model.status.telegramRunning = true
+        model.telegramClientRunning = false
+        eq("Telegram закрыт — открыть", model.shouldOpenTelegram, true)
+        model.telegramClientRunning = true
+        eq("Telegram без подключения — настроить", model.shouldOpenTelegram, false)
+        model.status.telegramConnected = true
+        eq("Telegram подключён — не добавлять", model.shouldOpenTelegram, true)
+        model.status.telegramRunning = false
+        model.status.telegramConnected = false
+        model.strategies = (1...4).map { Strategy(name: "nfqws general (ALT\($0))") }
+        model.favorites = Set(model.strategies.map(\.name))
+        eq("Меню: все избранные", model.favoriteStrategies.count, 4)
+        model.strategies = []
+
         model.status.running = true
         model.status.strategy = "fixture"
         let export = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")

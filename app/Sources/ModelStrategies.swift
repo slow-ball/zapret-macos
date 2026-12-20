@@ -1,6 +1,10 @@
 import Foundation
 
 extension AppModel {
+    var localMenuStrategies: [Strategy] {
+        var seen = Set<String>()
+        return (strategies + custom.map { Strategy(name: $0.name) }).filter { !$0.isWindows && !$0.isAdaptive && seen.insert($0.name).inserted }
+    }
     var favoriteStrategies: [Strategy] {
         guard !favorites.isEmpty else { return [] }
         var pending = favorites

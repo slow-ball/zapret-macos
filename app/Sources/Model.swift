@@ -47,6 +47,7 @@ final class AppModel {
     var videoGeneration = 0
     var lastHealth = Date.distantPast
     var telegramBusy = false
+    var telegramClientRunning = AppModel.runningTelegram != nil
     var telegramCheck = Health.State.unknown
 
     // MARK: Strategies
@@ -55,7 +56,7 @@ final class AppModel {
     var found: [FoundSite] = []
     var ladderLive = LadderLive()
     var favorites = Set(UserDefaults.standard.stringArray(forKey: "favoriteStrategies") ?? []) {
-        didSet { UserDefaults.standard.set(Array(favorites), forKey: "favoriteStrategies") }
+        didSet { if !demo { UserDefaults.standard.set(Array(favorites), forKey: "favoriteStrategies") } }
     }
     var check: CheckRun?
     var learning = false
@@ -213,6 +214,7 @@ final class AppModel {
         let request = Task {
             defer { statusRequest = nil }
             let r = await Shell.run(["status", "--json"])
+            telegramClientRunning = Self.runningTelegram != nil
             guard r.ok, let s = try? JSONDecoder().decode(Status.self, from: Data(r.out.utf8)) else {
                 statusConfirmed = false
                 invalidatePlayback()

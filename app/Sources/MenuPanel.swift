@@ -3,6 +3,8 @@ import SwiftUI
 /// The panel under the menu bar icon: the most used things, one click away
 struct MenuPanel: View {
     @Environment(AppModel.self) private var model
+    @State private var favoritesOpen = false
+    @State private var strategiesOpen = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -28,20 +30,17 @@ struct MenuPanel: View {
                             ? L("Не загрузилась страница YouTube") : model.discord == .fail ? L("Discord не отвечает") : L("Нет ответа от голосового сервера")
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
-                strategyMenu
-                if !model.favoriteStrategies.isEmpty {
-                    HStack(spacing: 6) {
-                        Image(systemName: "star.fill").foregroundStyle(Theme.glow)
-                        ForEach(Array(model.favoriteStrategies.prefix(2))) { s in
-                            Button {
-                                Task { await model.start(s) }
-                            } label: {
-                                Text(s.title).font(.system(size: 11, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 5)
-                                    .background(Color.primary.opacity(0.07), in: Capsule())
-                            }.buttonStyle(.plain).disabled(
-                                model.busy || model.check?.finished == false || model.deep?.finished == false
-                                    || (s.name == model.status.strategy && model.status.running))
-                        }
+                HStack(spacing: 6) {
+                    strategyMenu
+                    if !model.favoriteStrategies.isEmpty {
+                        Button {
+                            favoritesOpen.toggle()
+                        } label: {
+                            Image(systemName: "star.fill").foregroundStyle(Theme.glow).frame(width: 48, height: 48)
+                                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous))
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).help("Избранное").accessibilityLabel("Избранное")
+                            .popover(isPresented: $favoritesOpen, arrowEdge: .trailing) { StrategyPicker(favorites: true).environment(model) }
                     }
                 }
                 telegramRow
@@ -146,20 +145,8 @@ struct MenuPanel: View {
     }
 
     private var strategyMenu: some View {
-        Menu {
-            let pinned = model.favoriteStrategies
-            if !pinned.isEmpty {
-                ForEach(pinned) { s in item(s) }
-                Divider()
-            }
-            item(Strategy.adaptive)
-            Divider()
-            Section("Windows-версия") {
-                ForEach(model.strategies.filter { $0.isWindows }) { s in item(s) }
-            }
-            Section("macOS — свои и найденные") {
-                ForEach(model.strategies.filter { !$0.isWindows && !$0.isAdaptive }) { s in item(s) }
-            }
+        Button {
+            strategiesOpen.toggle()
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "slider.horizontal.3").foregroundStyle(Theme.aurora)
@@ -176,17 +163,8 @@ struct MenuPanel: View {
             .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous))
             .contentShape(Rectangle())
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-    }
-
-    private func item(_ s: Strategy) -> some View {
-        Button {
-            Task { await model.start(s) }
-        } label: {
-            if s.name == model.status.strategy { Label(s.title, systemImage: "checkmark") } else { Text(s.title) }
-        }
+        .popover(isPresented: $strategiesOpen, arrowEdge: .trailing) { StrategyPicker(favorites: false).environment(model) }
     }
 
     /// the Telegram proxy in one click
@@ -222,12 +200,12 @@ struct MenuPanel: View {
                     .fixedSize()
                     .help("Свежий список посредников и перезапуск прокси")
             } else if model.status.telegramState == .ready {
-                Button("Подключить") {
+                Button(model.shouldOpenTelegram ? "Открыть" : "Подключить") {
                     Task { await model.connectTelegramFully() }
                 }
                 .buttonStyle(PillButtonStyle(tint: Theme.telegram, size: .small))
                 .fixedSize()
-                .help("Добавляет прокси в Telegram Desktop")
+                .help(model.shouldOpenTelegram ? "Открыть Telegram" : "Добавляет прокси в Telegram Desktop")
             } else if model.status.telegramState != .connected {
                 Button(model.status.telegramRunning ? "Подключить" : "Включить") {
                     Task { await model.connectTelegramFully() }
@@ -346,4 +324,59 @@ struct InstallCard: View {
 extension Notification.Name {
     static let openPage = Notification.Name("zapret.openPage")
     static let recheck = Notification.Name("zapret.recheck")
+}
+
+private struct StrategyPicker: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let favorites: Bool
+    @State private var hovered: String?
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(favorites ? "Избранное" : "Стратегия").font(.headline)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Закрыть")
+            }.padding(.leading, 16).padding(.trailing, 8).frame(height: 42)
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if favorites {
+                        ForEach(model.favoriteStrategies) { row($0) }
+                    } else {
+                        row(Strategy.adaptive)
+                        group("Windows-версия", model.strategies.filter { $0.isWindows })
+                        group("macOS — свои и найденные", model.localMenuStrategies)
+                    }
+                }.padding(6)
+            }.frame(height: favorites ? CGFloat(min(8, max(1, model.favoriteStrategies.count)) * 34 + 10) : 292)
+        }.frame(width: 284)
+    }
+    @ViewBuilder private func group(_ title: LocalizedStringKey, _ entries: [Strategy]) -> some View {
+        if !entries.isEmpty {
+            Text(title).font(.caption.bold()).foregroundStyle(.secondary).padding(.leading, 9).padding(.top, 8)
+            ForEach(entries) { row($0) }
+        }
+    }
+    private func row(_ s: Strategy) -> some View {
+        let active = s.name == model.status.strategy
+        return Button {
+            dismiss()
+            if !active || !model.status.running { Task { await model.start(s) } }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Theme.glow).opacity(active ? 1 : 0).frame(width: 14)
+                Text(s.title).lineLimit(1)
+                Spacer()
+            }.padding(.horizontal, 8).frame(height: 32).contentShape(Rectangle())
+                .background(Color.primary.opacity(hovered == s.name ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 9))
+        }.buttonStyle(.plain).help(s.title)
+            .disabled(model.busy || model.check?.finished == false || model.deep?.finished == false)
+            .onHover { inside in if inside { hovered = s.name } else if hovered == s.name { hovered = nil } }
+    }
 }

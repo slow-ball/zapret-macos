@@ -1,6 +1,9 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Открыть Telegram": "Open Telegram",
+"Telegram не найден": "Telegram not found",
+"Закрыть": "Close",
 "Проверки за 7 дней": "Checks over 7 days",
 "Сбоев %lld из %lld": "%lld failures out of %lld",
 "Средняя скорость загрузки и доля успешных проверок без VPN.": "Average download speed and successful checks without VPN.",

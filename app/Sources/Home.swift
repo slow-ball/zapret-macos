@@ -152,9 +152,8 @@ struct HomePage: View {
         } else if state == .connected {
             done = "Подключено"
         } else if state == .ready {
-            // the proxy is on: a green check, and the link for Telegram Desktop next to it
             done = "Прокси включён"
-            button = ("Подключить Telegram", { Task { await model.connectTelegramFully() } })
+            button = (model.shouldOpenTelegram ? "Открыть Telegram" : "Подключить Telegram", { Task { await model.connectTelegramFully() } })
         } else {
             button = (s.telegramRunning ? "Подключить" : "Включить", { Task { await model.connectTelegramFully() } })
         }
@@ -390,7 +389,8 @@ struct TelegramSheet: View {
                     }
                     HStack(spacing: 10) {
                         if !s.telegramConnected {
-                            Button("Подключить Telegram") { model.connectTelegram() }.buttonStyle(PillButtonStyle(tint: Theme.telegram))
+                            Button(model.shouldOpenTelegram ? "Открыть Telegram" : "Подключить Telegram") { Task { await model.connectTelegramFully() } }
+                                .buttonStyle(PillButtonStyle(tint: Theme.telegram))
                         }
                         Button("Скопировать ссылку") { model.copyTelegramLink() }.buttonStyle(PillButtonStyle(tint: .gray))
                         Spacer()

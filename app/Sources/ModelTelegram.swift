@@ -21,8 +21,34 @@ extension AppModel {
         telegramBusy = false
     }
 
-    /// one click from the menu bar: turns the proxy on if needed, then hands the link to Telegram
+    private static let clients = ["ru.keepcoder.Telegram", "org.telegram.desktop", "org.telegram.desktop.beta", "org.telegram.Telegram"]
+    static var runningTelegram: NSRunningApplication? {
+        NSWorkspace.shared.runningApplications.first {
+            clients.contains($0.bundleIdentifier ?? "") && !$0.isTerminated
+        }
+    }
+
+    var shouldOpenTelegram: Bool {
+        status.telegramRunning && (status.telegramConnected || !telegramClientRunning)
+    }
+
+    func openTelegram() {
+        let ws = NSWorkspace.shared
+        let preferred = ws.urlForApplication(toOpen: URL(string: "tg://")!)
+        let handler = preferred.flatMap { Self.clients.contains(Bundle(url: $0)?.bundleIdentifier ?? "") ? $0 : nil }
+        guard let app = Self.runningTelegram?.bundleURL ?? handler ?? Self.clients.lazy.compactMap({ ws.urlForApplication(withBundleIdentifier: $0) }).first
+        else {
+            show(L("Telegram не найден"))
+            return
+        }
+        ws.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if let error { Task { @MainActor in self.show(error.localizedDescription) } }
+        }
+    }
+
+    /// Opening a closed client must never send a proxy setup URL.
     func connectTelegramFully() async {
+        if status.telegramRunning && (shouldOpenTelegram || Self.runningTelegram == nil) { openTelegram(); return }
         if !status.telegram || !status.telegramRunning {
             await setTelegram(true)
             for _ in 0..<10 where !status.telegramRunning {
@@ -30,7 +56,7 @@ extension AppModel {
                 await refreshStatus()
             }
         }
-        if status.telegramRunning { connectTelegram() }
+        if status.telegramRunning && !status.telegramConnected { connectTelegram() }
     }
 
     /// Telegram Desktop adds the proxy itself from this link
