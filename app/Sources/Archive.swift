@@ -105,13 +105,14 @@ struct ArchiveControls: View {
                     }.plainMenu()
                         .disabled(model.busy || model.check?.finished == false || model.deep?.finished == false)
                 }
-                Text("Настройки, списки и свои стратегии в одном файле. Импорт может изменить DNS и службы. Храним 30 копий.").font(.caption).foregroundStyle(
+                Text("Сохраните настройки, списки сайтов и свои стратегии в одном файле. На Mac остаются последние 30 копий.").font(.caption).foregroundStyle(
                     .secondary)
                 if !errorText.isEmpty { Text(errorText).font(.caption).foregroundStyle(Theme.bad) }
             }
         }.onAppear { copies = AppModel.copies() }
             .confirmationDialog(
-                "Заменить настройки и списки?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible
+                "Заменить настройки и списки сайтов? Импорт может изменить DNS и работу служб.",
+                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible
             ) {
                 if let copy = pending {
                     Button("Восстановить") {

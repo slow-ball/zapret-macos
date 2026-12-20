@@ -35,42 +35,42 @@ struct SettingsPage: View {
             ArchiveControls(hotkey: $hotkey)
             SettingsGroup(title: "Запуск") {
                 SettingsRow(
-                    symbol: "power", tint: .green, title: "Запускать zapret при загрузке",
-                    text: "Обход работает сразу после включения мака"
+                    symbol: "power", tint: .green, title: "Включать zapret при запуске Mac",
+                    text: "Служба запустится автоматически, даже если приложение закрыто."
                 ) {
                     toggle(s.autostart) { v in Task { await model.setAutostart(v) } }
                 }
                 SettingsRow(
-                    symbol: "macwindow", tint: Theme.glow, title: "Открывать приложение при входе",
-                    text: "Иконка в строке меню после перезагрузки"
+                    symbol: "macwindow", tint: Theme.glow, title: "Показывать zapret в строке меню при входе",
+                    text: "Открывает приложение при входе в учётную запись. Запуск службы настраивается отдельно."
                 ) {
                     toggle(model.loginItem) { model.setLoginItem($0) }
                 }
                 SettingsRow(
-                    symbol: "command", tint: .gray, title: "Горячая клавиша ⌃⌥Z",
-                    text: "Включает и выключает zapret из любого приложения", last: true
+                    symbol: "command", tint: .gray, title: "Сочетание клавиш ⌃⌥Z",
+                    text: "Нажмите Control + Option + Z в любом приложении, чтобы включить или выключить zapret.", last: true
                 ) {
                     toggle(hotkey) { v in
                         HotKey.enabled = v; hotkey = v
                     }
                 }
             }
-            SettingsGroup(title: "Автоматически") {
+            SettingsGroup(title: "Автоматизация") {
                 SettingsRow(
-                    symbol: "arrow.triangle.2.circlepath", tint: .orange, title: "Автопочинка",
-                    text: "Проверяет YouTube каждые 5 минут. В адаптивном режиме запоминает настройки для каждой сети."
+                    symbol: "arrow.triangle.2.circlepath", tint: .orange, title: "Восстанавливать соединение",
+                    text: "Каждые 5 минут проверяет доступность YouTube. В адаптивном режиме запоминает рабочие настройки для каждой сети."
                 ) {
                     toggle(s.autofix) { v in Task { await model.setAutofix(v) } }
                         .help("Запоминает рабочие настройки каждой сети в авторежиме. Ручной выбор сохраняется.")
                 }
                 SettingsRow(
-                    symbol: "arrow.down.circle", tint: Theme.lagoon, title: "Автообновление",
-                    text: "Скачивает в активном окне и устанавливает при следующем запуске zapret"
+                    symbol: "arrow.down.circle", tint: Theme.lagoon, title: "Обновлять приложение автоматически",
+                    text: "Скачивает обновление, пока окно zapret открыто. Устанавливает при следующем запуске."
                 ) {
                     toggle(s.autoupdate) { v in Task { await model.setAutoupdate(v) } }
                 }
                 SettingsRow(
-                    symbol: "square.stack.3d.down.forward.fill", tint: Theme.glow, title: "Свежие стратегии каждый день",
+                    symbol: "square.stack.3d.down.forward.fill", tint: Theme.glow, title: "Обновлять стратегии Windows",
                     text: packText, last: true
                 ) {
                     if s.packOn && model.previousPackAvailable {
@@ -89,25 +89,34 @@ struct SettingsPage: View {
                 }
             }
             SettingsGroup(title: "Уведомления") {
-                SettingsRow(symbol: "wifi.exclamationmark", tint: Theme.glow, title: "Сбои", text: "Остановка zapret и проблемы с YouTube", last: false) {
+                SettingsRow(
+                    symbol: "wifi.exclamationmark", tint: Theme.glow, title: "Сбои",
+                    text: "Сообщать, если zapret остановился или YouTube перестал открываться.", last: false
+                ) {
                     toggle(outages) { outages = $0 }
                 }
-                SettingsRow(symbol: "wifi", tint: Theme.glow, title: "Восстановление", text: "Соединение снова работает", last: false) {
+                SettingsRow(symbol: "wifi", tint: Theme.glow, title: "Восстановление", text: "Сообщать, когда соединение восстановится.", last: false) {
                     toggle(recovery) { recovery = $0 }
                 }
-                SettingsRow(symbol: "arrow.down.circle", tint: Theme.glow, title: "Обновления", text: "Установлена новая версия", last: true) {
+                SettingsRow(symbol: "arrow.down.circle", tint: Theme.glow, title: "Обновления", text: "Сообщать об установке новой версии zapret.", last: true)
+                {
                     toggle(updates) { updates = $0 }
                 }
             }
-            SettingsGroup(title: "Эксперименты") {
+            SettingsGroup(title: "Экспериментальные настройки") {
                 SettingsRow(
-                    symbol: "waveform", tint: Theme.glow, title: "Воспроизведение в Chrome",
-                    text: "Возможные паузы во всех вкладках. Только при питании от сети.", last: false
-                ) { toggle(chromeSignals) { chromeSignals = $0 } }
+                    symbol: "waveform", tint: Theme.glow, title: "Отмечать паузы в Chrome",
+                    text: "Паузы от 3 секунд в видео и музыке из Chrome попадают в раздел «Журнал» → YouTube. Только при питании от сети.", last: false
+                ) {
+                    toggle(chromeSignals) { chromeSignals = $0 }
+                        .help(
+                            "Запись появляется после продолжения воспроизведения. Это может быть и обычная пауза. При включённом VPN или энергосбережении проверка не работает."
+                        )
+                }
 
                 SettingsRow(
-                    symbol: "speedometer", tint: Theme.glow, title: "Ускоренная проверка",
-                    text: "Проверяет независимые адреса парами. Может повлиять на результаты.", last: true
+                    symbol: "speedometer", tint: Theme.glow, title: "Проверять сайты парами",
+                    text: "Ускоряет проверку стратегий. На медленном соединении замеры скорости могут быть менее точными.", last: true
                 ) {
                     Toggle("", isOn: $pairedChecks).labelsHidden().toggleStyle(.switch)
                         .help("Проверяет два адреса одновременно. Для точных замеров на медленной сети лучше выключить.")
@@ -115,8 +124,8 @@ struct SettingsPage: View {
             }
             SettingsGroup(title: "Сеть") {
                 SettingsRow(
-                    symbol: "network.badge.shield.half.filled", tint: Theme.warn, title: "Работать при включённом VPN",
-                    text: "Для VPN, который пускает российские сайты напрямую: остальное идёт через тоннель, а zapret обходит замедление",
+                    symbol: "network.badge.shield.half.filled", tint: Theme.warn, title: "Не отключать zapret при подключении VPN",
+                    text: "Включите, если VPN используется только для части сайтов. Для остальных продолжит работать zapret.",
                     last: true
                 ) {
                     toggle(s.vpnKeep) { v in Task { await model.setVPNKeep(v) } }
@@ -131,16 +140,16 @@ struct SettingsPage: View {
                     Button("Настроить…") { telegramSheet = true }.buttonStyle(PillButtonStyle(tint: .gray))
                 }
                 SettingsRow(
-                    symbol: "play.rectangle.fill", tint: Theme.youtube, title: "Видео YouTube — по TCP",
-                    text: "Для 4K: адаптивная сама подбирает скорость видео по TCP, а у QUIC её не измерить"
+                    symbol: "play.rectangle.fill", tint: Theme.youtube, title: "Загружать видео YouTube по TCP",
+                    text: "В адаптивном режиме zapret сможет измерять скорость загрузки видео и подбирать настройки."
                 ) {
                     toggle(!s.videoQuic) { v in Task { await model.setVideoTCP(v) } }
                         .help("Позволяет измерять скорость видео в адаптивном режиме.")
                         .disabled(s.strategy != Strategy.adaptive.name)
                 }
                 SettingsRow(
-                    symbol: "play.rectangle", tint: Theme.youtube, title: "Видео YouTube в стратегиях Windows",
-                    text: "Регулирует окно TCP на видеосерверах YouTube. Действует только для стратегий Windows."
+                    symbol: "play.rectangle", tint: Theme.youtube, title: "Оптимизировать загрузку видео YouTube",
+                    text: "Только для стратегий Windows. Меняет объём данных, которые YouTube может отправить до подтверждения получения."
                 ) {
                     toggle(s.videoWindow) { v in Task { await model.setVideoWindow(v) } }
                         .help("Попробуйте выключить, если видео на стратегии Windows часто останавливается.")
@@ -148,7 +157,7 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "gamecontroller.fill", tint: Theme.lagoon, title: "Игры",
-                    text: "Как Game Filter в Windows-версии: порты 1024–65535 серверов игр", last: true
+                    text: "Выберите протокол игры. Если он неизвестен, выберите «Оба».", last: true
                 ) {
                     Picker("Игры", selection: Binding(get: { s.game }, set: { v in Task { await model.setGame(v) } })) {
                         Text("Выкл").tag("off")
@@ -181,7 +190,7 @@ struct SettingsPage: View {
                 if !s.previous.isEmpty {
                     SettingsRow(
                         symbol: "clock.arrow.circlepath", tint: .gray, title: "Вернуть версию \(s.previous)",
-                        text: "Если после обновления что-то стало хуже. Автообновление эту версию пропустит"
+                        text: "После возврата zapret пропустит текущую версию при автоматическом обновлении."
                     ) {
                         Button("Вернуть…") { confirmRollback = true }
                             .buttonStyle(PillButtonStyle(tint: .gray))
@@ -190,7 +199,7 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "chevron.left.forwardslash.chevron.right", tint: .gray, title: "Исходный код",
-                    text: "Свой движок и прокси для Telegram. Начало — zapret от bol-van и порт Flowseal", last: true
+                    text: "Код приложения, движка и прокси Telegram на GitHub.", last: true
                 ) {
                     Link("GitHub", destination: URL(string: "https://github.com/slow-ball/zapret-macos")!)
                         .font(.system(size: 13, weight: .medium))
@@ -199,7 +208,7 @@ struct SettingsPage: View {
             SettingsGroup(title: "Сброс и удаление") {
                 SettingsRow(
                     symbol: "arrow.counterclockwise", tint: .orange, title: "Сбросить zapret",
-                    text: "Стратегия, режимы и найденное — как после установки. Свои списки и эти настройки остаются"
+                    text: "Включит адаптивную стратегию для всех сайтов и отключит режим игр. Ваши списки сайтов сохранятся."
                 ) {
                     Button("Сбросить…") { confirmReset = true }
                         .buttonStyle(PillButtonStyle(tint: .gray))
@@ -207,7 +216,7 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "trash.fill", tint: .red, title: "Удалить zapret",
-                    text: "Остановит обход и уберёт службы, правила файрвола, движки, прокси и DNS для нейросетей", last: true
+                    text: "Удалит сетевые службы, правила и прокси zapret. Приложение можно оставить или удалить вместе с данными.", last: true
                 ) {
                     Button("Удалить…") { confirmUninstall = true }
                         .buttonStyle(PillButtonStyle(tint: .red))
@@ -226,11 +235,11 @@ struct SettingsPage: View {
             Button("Сбросить", role: .destructive) { Task { await model.resetZapret() } }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Включится адаптивная стратегия для всех сайтов, история подбора и найденные сайты забудутся.")
+            Text("zapret удалит результаты подбора и сохранённые настройки сетей. Включится адаптивная стратегия для всех сайтов, а режим игр отключится.")
         }
         .confirmationDialog("Удалить zapret?", isPresented: $confirmUninstall, titleVisibility: .visible) {
-            Button("Удалить zapret", role: .destructive) { Task { await model.uninstallZapret(everything: false) } }
-            Button("Удалить zapret и приложение", role: .destructive) { Task { await model.uninstallZapret(everything: true) } }
+            Button("Удалить только службы zapret", role: .destructive) { Task { await model.uninstallZapret(everything: false) } }
+            Button("Удалить приложение и все данные", role: .destructive) { Task { await model.uninstallZapret(everything: true) } }
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("Полное удаление сбросит настройки и отправит приложение, его данные и резервные копии в Корзину. Понадобится пароль.")
@@ -249,9 +258,9 @@ struct SettingsPage: View {
             if parts.count == 2, let date = formatter.date(from: String(parts[1])) {
                 stamp = String(parts[0]) + " · " + date.formatted(date: .abbreviated, time: .shortened)
             }
-            return "Сейчас: \(stamp). Подписанный пакет, только стратегии и списки"
+            return "Стратегии и списки обновляются отдельно от приложения. Версия пакета — \(stamp)."
         }
-        return "Новые стратегии Windows-версии без обновления zapret — подписанный пакет, только стратегии и списки"
+        return "Раз в день проверяет, появились ли новые стратегии и списки сайтов, пока окно zapret открыто."
     }
 
     private var versionText: LocalizedStringKey {
