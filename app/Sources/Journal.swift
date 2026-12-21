@@ -53,7 +53,7 @@ struct JournalPage: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 20) {
-            PageHeader(title: "Журнал", subtitle: "Что делал zapret и что пошло не так. Пригодится, если что-то сломалось.")
+            PageHeader(title: "Журнал", subtitle: "События, результаты проверок и ошибки подключения.")
             QualityCard()
             EventFeed()
             HStack(spacing: 12) {

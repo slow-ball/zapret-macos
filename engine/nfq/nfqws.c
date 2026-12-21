@@ -529,7 +529,7 @@ static int utun_main(void)
 	unsigned int pressure = 0;
 	flow_utun = fd;
 	strlcpy(flow_utun_name, ifname, sizeof(flow_utun_name));
-	if (!start_flow_rules()) { close(fd); macrecv_close(); return 1; }
+	if (!start_flow_rules() || macos_utun_ready() < 0) { close(fd); macrecv_close(); return 1; }
 	pre_desync();
 	for (;;)
 	{
@@ -2566,6 +2566,10 @@ static const struct option long_options[] = {
 
 int main(int argc, char **argv)
 {
+#ifdef __APPLE__
+	if (argc == 2 && !strcmp(argv[1], "--supports-shared-utun")) return 0;
+	if (argc == 2 && !strcmp(argv[1], "--own-utun")) return macos_utun_owner();
+#endif
 	set_console_io_buffering();
 	set_env_exedir(argv[0]);
 

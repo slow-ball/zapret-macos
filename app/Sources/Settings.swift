@@ -16,23 +16,74 @@ struct SettingsPage: View {
     @State private var confirmPackRollback = false
     @State private var confirmReset = false
 
+    @State private var search = ""
     var body: some View {
-        let s = model.status
+        let appearance = Self.matches(search, L("Оформление") + " " + L("Системная") + " " + L("Тёмная") + " " + L("Светлая") + " тема theme")
+        let backup = Self.matches(
+            search, L("Резервные копии") + " " + L("Экспортировать…") + " " + L("Импортировать…") + " JSON списки сайтов восстановить restore backup")
+        let filtered = groups.compactMap { $0.filtered(search) }
         LazyVStack(alignment: .leading, spacing: 26) {
-            PageHeader(title: "Настройки")
-            Card {
-                HStack {
-                    Label("Оформление", systemImage: "circle.lefthalf.filled").font(.headline)
-                    Spacer()
-                    Picker("Оформление", selection: $theme) {
-                        Text("Системная").tag(AppTheme.system)
-                        Text("Светлая").tag(AppTheme.light)
-                        Text("Тёмная").tag(AppTheme.dark)
-                    }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                        .onChange(of: theme) { _, value in value.apply() }
+            HStack {
+                PageHeader(title: "Настройки")
+                Spacer()
+                TextField("Поиск", text: $search)
+                    .textFieldStyle(.roundedBorder).frame(width: 210)
+                    .onExitCommand { search = "" }
+            }
+            if appearance {
+                Card {
+                    HStack {
+                        Label("Оформление", systemImage: "circle.lefthalf.filled").font(.headline)
+                        Spacer()
+                        Picker("Оформление", selection: $theme) {
+                            Text("Системная").tag(AppTheme.system)
+                            Text("Светлая").tag(AppTheme.light)
+                            Text("Тёмная").tag(AppTheme.dark)
+                        }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                            .onChange(of: theme) { _, value in value.apply() }
+                    }
                 }
             }
-            ArchiveControls(hotkey: $hotkey)
+            if backup {
+                ArchiveControls(hotkey: $hotkey)
+            }
+            ForEach(filtered) { group in group }
+            if filtered.isEmpty && !appearance && !backup {
+                ContentUnavailableView.search(text: search)
+            }
+        }
+        .sheet(isPresented: $telegramSheet) { TelegramSheet() }
+        .confirmationDialog("Вернуть версию \(model.status.previous)?", isPresented: $confirmRollback, titleVisibility: .visible) {
+            Button("Вернуть \(model.status.previous)") { Task { await model.rollback() } }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("zapret поставит предыдущую версию и перезапустится. Понадобится пароль.")
+        }
+        .confirmationDialog("Сбросить zapret?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Сбросить", role: .destructive) { Task { await model.resetZapret() } }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("zapret удалит результаты подбора и сохранённые настройки сетей. Включится адаптивная стратегия для всех сайтов, а режим игр отключится.")
+        }
+        .confirmationDialog("Удалить zapret?", isPresented: $confirmUninstall, titleVisibility: .visible) {
+            Button("Удалить только службы zapret", role: .destructive) { Task { await model.uninstallZapret(everything: false) } }
+            Button("Удалить приложение и все данные", role: .destructive) { Task { await model.uninstallZapret(everything: true) } }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Полное удаление сбросит настройки и отправит приложение, его данные и резервные копии в Корзину. Понадобится пароль.")
+        }
+    }
+
+    nonisolated static func matches(_ query: String, _ text: String) -> Bool {
+        let aliases = ["ютуб": "YouTube", "хром": "Chrome", "телеграм": "Telegram", "телеграмм": "Telegram", "впн": "VPN", "виндовс": "Windows"]
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy {
+            text.localizedStandardContains(aliases[$0.lowercased()] ?? String($0))
+        }
+    }
+
+    private var groups: [SettingsGroup] {
+        let s = model.status
+        return [
             SettingsGroup(title: "Запуск") {
                 SettingsRow(
                     symbol: "power", tint: .green, title: "Включать zapret при запуске Mac",
@@ -48,13 +99,13 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "command", tint: .gray, title: "Сочетание клавиш ⌃⌥Z",
-                    text: "Нажмите Control + Option + Z в любом приложении, чтобы включить или выключить zapret.", last: true
+                    text: "Нажмите Control + Option + Z в любом приложении, чтобы включить или выключить zapret."
                 ) {
                     toggle(hotkey) { v in
                         HotKey.enabled = v; hotkey = v
                     }
                 }
-            }
+            },
             SettingsGroup(title: "Автоматизация") {
                 SettingsRow(
                     symbol: "arrow.triangle.2.circlepath", tint: .orange, title: "Восстанавливать соединение",
@@ -71,7 +122,7 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "square.stack.3d.down.forward.fill", tint: Theme.glow, title: "Обновлять стратегии Windows",
-                    text: packText, last: true
+                    text: packText
                 ) {
                     if s.packOn && model.previousPackAvailable {
                         Button {
@@ -87,26 +138,25 @@ struct SettingsPage: View {
                     toggle(s.packOn) { v in Task { await model.setPacks(v) } }
                         .help("Обновляет стратегии отдельно от приложения. Перед заменой проверяет их совместимость.")
                 }
-            }
+            },
             SettingsGroup(title: "Уведомления") {
                 SettingsRow(
                     symbol: "wifi.exclamationmark", tint: Theme.glow, title: "Сбои",
-                    text: "Сообщать, если zapret остановился или YouTube перестал открываться.", last: false
+                    text: "Сообщать, если zapret остановился или YouTube перестал открываться."
                 ) {
                     toggle(outages) { outages = $0 }
                 }
-                SettingsRow(symbol: "wifi", tint: Theme.glow, title: "Восстановление", text: "Сообщать, когда соединение восстановится.", last: false) {
+                SettingsRow(symbol: "wifi", tint: Theme.glow, title: "Восстановление", text: "Сообщать, когда соединение восстановится.") {
                     toggle(recovery) { recovery = $0 }
                 }
-                SettingsRow(symbol: "arrow.down.circle", tint: Theme.glow, title: "Обновления", text: "Сообщать об установке новой версии zapret.", last: true)
-                {
+                SettingsRow(symbol: "arrow.down.circle", tint: Theme.glow, title: "Обновления", text: "Сообщать об установке новой версии zapret.") {
                     toggle(updates) { updates = $0 }
                 }
-            }
+            },
             SettingsGroup(title: "Экспериментальные настройки") {
                 SettingsRow(
                     symbol: "waveform", tint: Theme.glow, title: "Отмечать паузы в Chrome",
-                    text: "Паузы от 3 секунд в видео и музыке из Chrome попадают в раздел «Журнал» → YouTube. Только при питании от сети.", last: false
+                    text: "Паузы от 3 секунд в видео и музыке из Chrome попадают в раздел «Журнал» → YouTube. Только при питании от сети."
                 ) {
                     toggle(chromeSignals) { chromeSignals = $0 }
                         .help(
@@ -116,22 +166,21 @@ struct SettingsPage: View {
 
                 SettingsRow(
                     symbol: "speedometer", tint: Theme.glow, title: "Проверять сайты парами",
-                    text: "Ускоряет проверку стратегий. На медленном соединении замеры скорости могут быть менее точными.", last: true
+                    text: "Ускоряет проверку стратегий. На медленном соединении замеры скорости могут быть менее точными."
                 ) {
                     Toggle("", isOn: $pairedChecks).labelsHidden().toggleStyle(.switch)
                         .help("Проверяет два адреса одновременно. Для точных замеров на медленной сети лучше выключить.")
                 }
-            }
+            },
             SettingsGroup(title: "Сеть") {
                 SettingsRow(
                     symbol: "network.badge.shield.half.filled", tint: Theme.warn, title: "Не отключать zapret при подключении VPN",
-                    text: "Включите, если VPN используется только для части сайтов. Для остальных продолжит работать zapret.",
-                    last: true
+                    text: "Включите, если VPN используется только для части сайтов. Для остальных продолжит работать zapret."
                 ) {
                     toggle(s.vpnKeep) { v in Task { await model.setVPNKeep(v) } }
                         .help("Оставляет zapret включённым при подключении VPN. Полезно, если через VPN идут только отдельные сайты.")
                 }
-            }
+            },
             SettingsGroup(title: "Сервисы") {
                 SettingsRow(
                     symbol: "paperplane.fill", tint: Theme.telegram, title: "Прокси для Telegram",
@@ -157,7 +206,7 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "gamecontroller.fill", tint: Theme.lagoon, title: "Игры",
-                    text: "Выберите протокол игры. Если он неизвестен, выберите «Оба».", last: true
+                    text: "Выберите протокол игры. Если он неизвестен, выберите «Оба»."
                 ) {
                     Picker("Игры", selection: Binding(get: { s.game }, set: { v in Task { await model.setGame(v) } })) {
                         Text("Выкл").tag("off")
@@ -167,7 +216,7 @@ struct SettingsPage: View {
                     }
                     .labelsHidden().pickerStyle(.segmented).fixedSize()
                 }
-            }
+            },
             SettingsGroup(title: "О программе") {
                 SettingsRow(symbol: "info.circle.fill", tint: Theme.glow, title: "zapret \(s.version)", text: versionText) {
                     HStack(spacing: 8) {
@@ -199,12 +248,12 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "chevron.left.forwardslash.chevron.right", tint: .gray, title: "Исходный код",
-                    text: "Код приложения, движка и прокси Telegram на GitHub.", last: true
+                    text: "Код приложения, движка и прокси Telegram на GitHub."
                 ) {
                     Link("GitHub", destination: URL(string: "https://github.com/slow-ball/zapret-macos")!)
                         .font(.system(size: 13, weight: .medium))
                 }
-            }
+            },
             SettingsGroup(title: "Сброс и удаление") {
                 SettingsRow(
                     symbol: "arrow.counterclockwise", tint: .orange, title: "Сбросить zapret",
@@ -216,37 +265,16 @@ struct SettingsPage: View {
                 }
                 SettingsRow(
                     symbol: "trash.fill", tint: .red, title: "Удалить zapret",
-                    text: "Удалит сетевые службы, правила и прокси zapret. Приложение можно оставить или удалить вместе с данными.", last: true
+                    text: "Удалит сетевые службы, правила и прокси zapret. Приложение можно оставить или удалить вместе с данными."
                 ) {
                     Button("Удалить…") { confirmUninstall = true }
                         .buttonStyle(PillButtonStyle(tint: .red))
                         .disabled(model.busy)
                 }
-            }
-        }
-        .sheet(isPresented: $telegramSheet) { TelegramSheet() }
-        .confirmationDialog("Вернуть версию \(model.status.previous)?", isPresented: $confirmRollback, titleVisibility: .visible) {
-            Button("Вернуть \(model.status.previous)") { Task { await model.rollback() } }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("zapret поставит предыдущую версию и перезапустится. Понадобится пароль.")
-        }
-        .confirmationDialog("Сбросить zapret?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Сбросить", role: .destructive) { Task { await model.resetZapret() } }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("zapret удалит результаты подбора и сохранённые настройки сетей. Включится адаптивная стратегия для всех сайтов, а режим игр отключится.")
-        }
-        .confirmationDialog("Удалить zapret?", isPresented: $confirmUninstall, titleVisibility: .visible) {
-            Button("Удалить только службы zapret", role: .destructive) { Task { await model.uninstallZapret(everything: false) } }
-            Button("Удалить приложение и все данные", role: .destructive) { Task { await model.uninstallZapret(everything: true) } }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Полное удаление сбросит настройки и отправит приложение, его данные и резервные копии в Корзину. Понадобится пароль.")
-        }
+            },
+        ]
     }
-
-    private var packText: LocalizedStringKey {
+    private var packText: String.LocalizationValue {
         let s = model.status
         if !s.pack.isEmpty && s.packOn {
             let parts = s.pack.split(separator: "+")
@@ -263,7 +291,7 @@ struct SettingsPage: View {
         return "Раз в день проверяет, появились ли новые стратегии и списки сайтов, пока окно zapret открыто."
     }
 
-    private var versionText: LocalizedStringKey {
+    private var versionText: String.LocalizationValue {
         if model.updateAvailable { return "Доступна версия \(model.remoteVersion ?? "")" }
         return model.remoteVersion == nil ? "Обновления не проверялись" : "Последняя версия"
     }
@@ -310,15 +338,40 @@ struct SettingSwitch: View {
     }
 }
 
-struct SettingsGroup<Content: View>: View {
-    let title: LocalizedStringKey
-    @ViewBuilder var content: Content
+@resultBuilder
+struct SettingsBuilder {
+    static func buildExpression<Accessory>(_ row: SettingsRow<Accessory>) -> [SettingsEntry] {
+        [SettingsEntry(id: L(row.title), description: L(row.text), view: AnyView(row))]
+    }
+    static func buildBlock(_ rows: [SettingsEntry]...) -> [SettingsEntry] { rows.flatMap { $0 } }
+    static func buildOptional(_ rows: [SettingsEntry]?) -> [SettingsEntry] { rows ?? [] }
+}
+struct SettingsEntry: Identifiable {
+    let id, description: String
+    let view: AnyView
+}
+struct SettingsGroup: View, Identifiable {
+    let id: String
+    var entries: [SettingsEntry]
 
+    init(title: String.LocalizationValue, @SettingsBuilder content: () -> [SettingsEntry]) {
+        id = L(title)
+        entries = content()
+    }
+    func filtered(_ query: String) -> Self? {
+        var group = self
+        group.entries = entries.filter { SettingsPage.matches(query, id + " " + $0.id + " " + $0.description) }
+        return group.entries.isEmpty ? nil : group
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).sectionTitle().padding(.leading, 4)
-            VStack(spacing: 0) { content }
-                .glassCard()
+            Text(id).sectionTitle().padding(.leading, 4)
+            VStack(spacing: 0) {
+                ForEach(entries) { entry in
+                    entry.view
+                    if entry.id != entries.last?.id { Divider().padding(.leading, 58) }
+                }
+            }.glassCard()
         }
     }
 }
@@ -326,9 +379,8 @@ struct SettingsGroup<Content: View>: View {
 struct SettingsRow<Accessory: View>: View {
     let symbol: String
     let tint: Color
-    let title: LocalizedStringKey
-    let text: LocalizedStringKey
-    var last = false
+    let title: String.LocalizationValue
+    let text: String.LocalizationValue
     @ViewBuilder var accessory: Accessory
 
     var body: some View {
@@ -336,15 +388,14 @@ struct SettingsRow<Accessory: View>: View {
             HStack(spacing: 14) {
                 IconTile(symbol: symbol, gradient: LinearGradient(colors: [tint.opacity(0.8), tint], startPoint: .top, endPoint: .bottom), size: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14, weight: .semibold))
-                    Text(text).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(L(title)).font(.system(size: 14, weight: .semibold))
+                    Text(L(text)).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
                 accessory
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            if !last { Divider().padding(.leading, 58) }
         }
     }
 }

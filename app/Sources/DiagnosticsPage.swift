@@ -16,7 +16,7 @@ struct DiagnosticsPage: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Проверка", subtitle: "zapret проверит себя, сеть и браузеры. Если что-то не так — рядом будет кнопка, чтобы исправить.")
+            PageHeader(title: "Проверка", subtitle: "Проверьте приложение, сеть и браузеры. Рядом с найденными проблемами появятся подсказки.")
             summary
             if let advice = model.connectionAdvice {
                 Card {

@@ -17,6 +17,8 @@ ANCHOR=com.apple/zapret-macos
 TOKEN_FILE=/var/run/zapret-macos.pf-token
 KEEPINIT_FILE=/var/db/zapret-macos.keepinit
 ENGINE_PID=
+NEXT_PID=
+HANDOFF=/var/run/zapret-macos.handoff
 GUARD_PID=
 GUARD_OWNER=/var/run/zapret-macos.guard
 
@@ -47,6 +49,8 @@ restore_keepinit()
 cleanup()
 {
 	trap - EXIT INT TERM HUP
+	[ -n "$NEXT_PID" ] && kill "$NEXT_PID" 2>/dev/null
+	rm -f "$HANDOFF"
 	flush_pf
 	rm -f /var/run/zapret-macos.nfqws-game /var/run/zapret-macos.nfqws-waiting
 	[ -n "$GUARD_PID" ] && kill "$GUARD_PID" 2>/dev/null
@@ -73,6 +77,13 @@ service_exit()
 	fi
 	exit "$rc"
 }
+# Keep the interface open in this service only, never in a temporary test.
+# Older engines do not support this mode and still use the original path.
+if [ -z "$ZAPRET_SHARED_UTUN" ] && [ "$CONF" = "$RT/nfqws.conf" ] &&
+	[ "$ZAPRET_NO_V6" != 1 ] && [ ! -e "$RT/legacy-reload" ] &&
+	"$ENGINE" --supports-shared-utun >/dev/null 2>&1; then
+	exec "$ENGINE" --own-utun
+fi
 trap 'service_exit $?' EXIT
 trap 'exit 0' INT TERM
 RELOAD=0
@@ -112,9 +123,8 @@ detect_net()
 detect_net || exit 75
 
 # utunws makes utun50 itself; the address is ours
-start_engine()
+spawn_worker()
 {
-	local i=0
 	if [ "$ZAPRET_NO_V6" != 1 ]; then profile_enter; fi
 	# smart mode: the engine also reads the replies of servers, and sees the provider's resets and
 	# redirects (engine/nfq/macrecv.c); not for strategy tests
@@ -127,8 +137,16 @@ start_engine()
 	fi
 	# @file is read only when it is the first argument; what the engine says goes to the log
 	ZAPRET_IFACE=$IFACE ZAPRET_GATEWAY_MAC=$GATEWAY_MAC ZAPRET_GATEWAY6_MAC=$GATEWAY6_MAC ZAPRET_UTUN_UNIT=51 \
-		ZAPRET_INBOUND=$inbound "$ENGINE" "@$CONF" 1>&2 &
-	ENGINE_PID=$!
+		ZAPRET_PREVIOUS_PID=$1 ZAPRET_INBOUND=$inbound "$ENGINE" "@$CONF" 1>&2 &
+	NEXT_PID=$!
+}
+
+start_engine()
+{
+	local i=0
+	spawn_worker ""
+	ENGINE_PID=$NEXT_PID
+	NEXT_PID=
 	echo "$$ $ENGINE_PID" > "$GUARD_OWNER"
 	until /sbin/ifconfig utun50 >/dev/null 2>&1; do
 		i=$((i + 1))
@@ -151,7 +169,7 @@ start_engine || exit 1
 		[ "$(ps -p "$child" -o command=)" = "$ENGINE @$CONF" ] && kill "$child" 2>/dev/null
 		rm -f "$GUARD_OWNER" /var/run/zapret-macos.nfqws-{waiting,game}
 	fi
-) &
+) 9>&- &
 GUARD_PID=$!
 # not a job of this shell: its end is not reported to the log
 disown "$GUARD_PID"
@@ -215,10 +233,41 @@ touch /var/run/zapret-macos.nfqws-ready
 # every start is logged: diagnostics and repair see a service that starts over and over (crash_loop)
 echo "$(date '+%F %T') движок запущен: $IFACE, шлюз $GATEWAY" >&2
 
-# a new strategy: only utunws starts again, with the same network and pf rules
+# Worker initialization happens while the current reader is still active.
+# Only after the new worker reports readiness does it wait for the old PID.
+handoff()
+{
+	local i=0
+	spawn_worker "$ENGINE_PID" 8>"$HANDOFF" || return 1
+	while [ ! -s "$HANDOFF" ]; do
+		i=$((i + 1))
+		kill -0 "$NEXT_PID" 2>/dev/null && [ "$i" -lt 250 ] || return 1
+		sleep 0.02
+	done
+	rm -f "$HANDOFF"
+	kill -0 "$NEXT_PID" 2>/dev/null || return 1
+	kill "$ENGINE_PID" 2>/dev/null
+	wait "$ENGINE_PID" 2>/dev/null
+	ENGINE_PID=$NEXT_PID
+	NEXT_PID=
+	echo "$$ $ENGINE_PID" > "$GUARD_OWNER"
+	kill -0 "$ENGINE_PID" 2>/dev/null
+}
+
 reload()
 {
 	rm -f /var/run/zapret-macos.nfqws-ready
+	if [ "$ZAPRET_SHARED_UTUN" = 1 ]; then
+		if handoff; then
+			touch /var/run/zapret-macos.nfqws-ready
+			return
+		fi
+		[ -n "$NEXT_PID" ] && kill "$NEXT_PID" 2>/dev/null
+		NEXT_PID=
+		rm -f "$HANDOFF"
+		echo "worker handoff failed" >&2
+		exit 1
+	fi
 	kill "$ENGINE_PID" 2>/dev/null
 	wait "$ENGINE_PID" 2>/dev/null
 	start_engine || exit 1
@@ -240,7 +289,7 @@ renet()
 	if [ "$ZAPRET_NO_V6" != 1 ] && [ "$CONF" = "$RT/nfqws.conf" ]; then profile_remember; fi
 	touch /var/run/zapret-macos.nfqws-waiting
 	until detect_net; do
-		sleep 2 &
+		sleep 2 9>&- &
 		wait $!
 	done
 	rm -f /var/run/zapret-macos.nfqws-waiting
@@ -256,7 +305,7 @@ while true; do
 	elif [ $RELOAD = 1 ]; then RELOAD=0; reload; fi
 	kill -0 "$ENGINE_PID" 2>/dev/null || exit 1
 	# in the background: a signal interrupts wait, not sleep
-	sleep 2 &
+	sleep 2 9>&- &
 	wait $!
 	# A different router can have the same default address on the same Wi-Fi interface.
 	net_ticks=$((net_ticks + 1))

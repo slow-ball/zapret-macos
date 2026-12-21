@@ -5,11 +5,11 @@ struct SitesPage: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Сайты", subtitle: "Какие сайты обрабатывает zapret и что делать, если какой-то не открывается.")
+            PageHeader(title: "Сайты", subtitle: "Выберите, для каких сайтов включить zapret, или проверьте отдельный адрес.")
             HStack(spacing: 12) {
                 ScopeCard(value: "all", symbol: "globe", title: "Все сайты", text: "Всё, кроме исключений")
                 ScopeCard(
-                    value: "smart", symbol: "sparkle.magnifyingglass", title: "Умный", text: "Заблокированные и те, что не открылись — остальное как есть")
+                    value: "smart", symbol: "sparkle.magnifyingglass", title: "Умный", text: "Заблокированные и недоступные сайты")
                 ScopeCard(value: "lists", symbol: "list.bullet", title: "По спискам", text: "YouTube, Discord и свои сайты")
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -132,27 +132,49 @@ struct ScopeCard: View {
 struct SiteCheckCard: View {
     @Environment(AppModel.self) private var model
     @State private var address = ""
+    @State private var probe: SiteProbe?
+    @State private var checking = false
+    @State private var invalid = false
 
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Сайт не открывается?", systemImage: "questionmark.app.dashed")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
-                Text(
-                    "Адрес попадёт в «Мои сайты», для него подберётся своя стратегия, если основная его не открывает, и zapret проверит его так, как открывает браузер."
-                )
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Проверим главную страницу по HTTPS. Списки сайтов и стратегия останутся без изменений.")
+                    .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     TextField("например, example.com", text: $address)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { check() }
+                        .onChange(of: address) { _, _ in
+                            probe = nil; invalid = false; model.siteResult = nil
+                        }
                     Button {
                         check()
                     } label: {
-                        if model.siteChecking { ProgressView().controlSize(.small).frame(width: 70) } else { Text("Проверить").frame(width: 70) }
+                        if checking { ProgressView().controlSize(.small).frame(width: 70) } else { Text("Проверить").frame(width: 70) }
+                    }.buttonStyle(.borderedProminent).tint(Theme.glow)
+                        .disabled(address.isEmpty)
+                }.disabled(checking || model.siteChecking)
+                if invalid { Text("Введите домен или ссылку без логина и номера порта.").font(.caption).foregroundStyle(Theme.warn) }
+                if let probe {
+                    SiteStages(result: probe)
+                    if !probe.ok && model.siteResult == nil {
+                        Divider()
+                        HStack {
+                            Text("При подборе zapret добавит домен в «Мои сайты» и проверит стратегии для него.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            if model.siteChecking {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Button("Подобрать стратегию") { Task { await model.checkSite(probe.host) } }
+                                    .buttonStyle(PillButtonStyle(tint: .gray)).disabled(
+                                        model.busy || model.check?.finished == false || model.deep?.finished == false)
+                            }
+                        }
                     }
-                    .buttonStyle(.borderedProminent).tint(Theme.glow)
-                    .disabled(address.isEmpty || model.siteChecking)
                 }
                 if let r = model.siteResult { result(r) }
             }
@@ -161,8 +183,17 @@ struct SiteCheckCard: View {
     }
 
     private func check() {
-        guard !address.isEmpty else { return }
-        Task { await model.checkSite(address) }
+        guard !checking, !model.siteChecking else { return }
+        model.siteResult = nil
+        probe = nil
+        guard let host = SiteProbe.domain(address) else { invalid = true; return }
+        invalid = false
+        checking = true
+        Task {
+            let response = await SiteProbe.run(host)
+            if SiteProbe.domain(address) == host { probe = response }
+            checking = false
+        }
     }
 
     @ViewBuilder private func result(_ r: SiteResult) -> some View {
@@ -173,7 +204,7 @@ struct SiteCheckCard: View {
                 Label("\(r.site) открывается", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.ok)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                 if r.direct {
-                    Text("Он открывается и без обхода — если в браузере не работает, дело не в провайдере: попробуйте перезапустить браузер.")
+                    Text("Сайт отвечает и без zapret. Если страница не загружается, попробуйте перезапустить браузер.")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 } else if !r.strategy.isEmpty {
                     Text("Для него включена своя стратегия: \(r.strategy)").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -207,7 +238,7 @@ struct SiteCheckCard: View {
             case "dns":
                 Label("Провайдер подменяет адрес \(r.site)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
-                Text("Сайт на месте, но DNS провайдера отдаёт вместо него заглушку. Поможет независимый DNS.")
+                Text("DNS вернул неожиданный адрес. Попробуйте другой DNS-сервер.")
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Поставить DNS 1.1.1.1") { Task { await model.applyFix("dns") } }
             case "geo":
@@ -215,7 +246,7 @@ struct SiteCheckCard: View {
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                 Text(
                     (r.dns ?? "").isEmpty
-                        ? "Это не провайдер, а сам сервис: подмена пакетов тут не поможет. Откроется через DNS для нейросетей."
+                        ? "Возможны региональные ограничения. Можно проверить другой DNS-сервер."
                         : "Это не провайдер, а сам сервис. Включённый DNS его не открывает — попробуйте другой."
                 )
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -231,7 +262,7 @@ struct SiteCheckCard: View {
             case "ip":
                 Label("Заблокирован сам адрес сервера \(r.site)", systemImage: "xmark.octagon.fill").foregroundStyle(Theme.bad)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
-                Text("Провайдер не пускает к самому серверу, а не по имени сайта — подмена пакетов тут не поможет.")
+                Text("Не удалось подключиться к серверу. Проверьте, открывается ли сайт в другой сети.")
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             default:
                 Label("Сайта \(r.site) нет", systemImage: "questionmark.circle.fill").foregroundStyle(.secondary)

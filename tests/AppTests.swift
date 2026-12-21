@@ -95,6 +95,18 @@ struct AppTests {
 
     @MainActor
     static func reliability() async {
+        check("search by two terms", SettingsPage.matches("CHROME паузы", "Отмечать паузы в Chrome"))
+        check("search by alias", SettingsPage.matches("хром", "Паузы в Chrome"))
+        check("search excludes unrelated", !SettingsPage.matches("DNS", "Сеть VPN"))
+        eq("strip paths", SiteProbe.domain("https://Example.org/path?q=foo"), "example.org")
+        eq("ignore credentials", SiteProbe.domain("https://login@example.org/"), nil)
+        eq("invalid host", SiteProbe.domain("--output"), nil)
+        for (code, response, stage) in [
+            (6, "000 0 0 0", 0), (7, "000 0.1 0 0", 1), (60, "000 0.1 0.2 0", 2), (28, "000 0.1 0.2 0.3", 3), (0, "403 1 2 3", 3), (0, "200 1 2 3", 4),
+            (0, "301 1 2 3", 4),
+        ] {
+            eq("HTTPS stage", SiteProbe.classify("example.org", Shell.Output(status: Int32(code), out: response, err: "")).completed, stage)
+        }
         let model = AppModel(background: false)
         model.demo = true
         model.status.telegramRunning = true

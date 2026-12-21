@@ -10,7 +10,7 @@ struct StrategiesPage: View {
         VStack(alignment: .leading, spacing: 24) {
             PageHeader(
                 title: "Стратегии",
-                subtitle: "Способы, которыми zapret обходит замедление. Какой работает у вашего провайдера, проще всего узнать автоподбором.")
+                subtitle: "Выберите стратегию вручную или сравните их с помощью автоподбора.")
             autopick
             let pinned = model.favoriteStrategies.filter { $0.matches(search) }
             if !pinned.isEmpty {

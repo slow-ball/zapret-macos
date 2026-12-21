@@ -415,7 +415,7 @@ struct TelegramSheet: View {
                 .glassCard()
             }
             HStack {
-                Text("Свой прокси zapret, без Python. Работает от пользователя nobody.").font(.system(size: 11)).foregroundStyle(.tertiary)
+                Text("Прокси работает на этом Mac. Его можно отключить в любой момент.").font(.system(size: 11)).foregroundStyle(.tertiary)
                 Spacer()
                 Button("Готово") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -514,7 +514,7 @@ struct DNSCard: View {
     private var pending: some View {
         HStack(spacing: 10) {
             ProgressView().controlSize(.small)
-            Text("Ждём подтверждения профиля — это в Системных настройках.")
+            Text("Подтвердите установку профиля в Системных настройках macOS.")
                 .font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Открыть Настройки") { model.openProfiles() }.buttonStyle(PillButtonStyle(tint: Theme.lagoon, size: .small))

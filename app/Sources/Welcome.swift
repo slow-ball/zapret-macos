@@ -15,9 +15,11 @@ struct WelcomeView: View {
             }
             VStack(alignment: .leading, spacing: 14) {
                 feature(
-                    "wand.and.stars", L("Сам подбирает рабочий способ"),
-                    L("Стратегии Windows-версии, свои для macOS и адаптивная — она сама находит приём для каждого сайта"))
-                feature("arrow.triangle.2.circlepath", L("Сам чинится и обновляется"), L("Если провайдер что-то поменял, стратегия сменится сама"))
+                    "wand.and.stars", L("Подбор стратегии"),
+                    L("Проверит стратегии и предложит подходящую для вашей сети."))
+                feature(
+                    "arrow.triangle.2.circlepath", L("Адаптивный режим"),
+                    L("Запоминает настройки сайтов для каждой сети. Вручную выбранная стратегия сохраняется."))
                 feature("paperplane.fill", L("Telegram одной кнопкой"), L("Встроенный прокси для Telegram Desktop"))
             }
             .padding(22)
@@ -42,7 +44,7 @@ struct WelcomeView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text("Понадобится пароль от мака: zapret меняет правила файрвола macOS.")
+                Text("Для настройки сетевых правил macOS запросит пароль администратора.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                 if let e = model.installError {
                     Text(e).font(.system(size: 12)).foregroundStyle(Theme.bad).multilineTextAlignment(.center)

@@ -74,7 +74,7 @@ jobs:
 
       - name: a strategy of the Windows version
         run: |
-          sudo "$Z" start "nfqws general (ALT13)"
+          python3 tests/handoff.py
           pgrep -x utunws
           sudo pfctl -a com.apple/zapret-macos -s rules | grep route-to
           curl -fsS -o /dev/null -m 20 https://www.google.com/

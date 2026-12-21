@@ -18,7 +18,7 @@ struct AdaptiveCard: View {
                     KindBadge(kind: Strategy.adaptiveKind)
                 }
                 if describe {
-                    Text("Своя для каждого сайта: движок переключает сайт, если провайдер его оборвал или замедлил, и запоминает лучший приём.")
+                    Text("Подбирает настройки отдельно для каждого сайта и запоминает, что сработало.")
                         .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if on, model.status.ladder > 0 {

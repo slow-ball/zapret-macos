@@ -19,7 +19,7 @@ struct CustomCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Свои стратегии").font(.system(size: 15, weight: .bold, design: .rounded))
                     Text(
-                        "Строка параметров движка: разбиение пакетов, фейки и то, как DPI их принимает. Можно взять файл, ссылку или .bat Windows-версии — движок проверит стратегию до сохранения."
+                        "Добавьте параметры вручную, из файла или по ссылке. Подойдут и файлы .bat для Windows."
                     )
                     .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -114,7 +114,7 @@ struct CustomEditorSheet: View {
                     gradient: LinearGradient(colors: [Theme.glow.opacity(0.8), Theme.glow], startPoint: .top, endPoint: .bottom), size: 46)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Своя стратегия").font(.system(size: 22, weight: .heavy, design: .rounded))
-                    Text("Строка параметров движка. «Проверить» ничего не сохраняет: движок берёт стратегию в холостом запуске.")
+                    Text("Кнопка «Проверить» проверяет параметры без сохранения и смены стратегии.")
                         .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

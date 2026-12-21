@@ -3,6 +3,8 @@
 #include "macos_utun.h"
 
 #include <errno.h>
+#include <signal.h>
+#include <fcntl.h>
 #include <net/if_utun.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +16,12 @@
 
 int macos_utun_open(char *ifname, unsigned long ifname_size)
 {
+	if (getenv("ZAPRET_SHARED_UTUN")) {
+		socklen_t len = (socklen_t)ifname_size;
+		if (getsockopt(9, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, ifname, &len) < 0 ||
+		    strcmp(ifname, "utun50")) return -1;
+		return 9;
+	}
 	const char *unit_text = getenv("ZAPRET_UTUN_UNIT");
 	unsigned long unit = unit_text && *unit_text ? strtoul(unit_text, NULL, 10) : 51;
 	if (unit < 1 || unit > 1024)
@@ -55,4 +63,36 @@ int macos_utun_open(char *ifname, unsigned long ifname_size)
 	return fd;
 }
 
+// The service shell retains descriptor 9 across worker replacements. No named
+// socket or user-writable control file is involved in descriptor transfer.
+int macos_utun_owner(void)
+{
+	char name[64] = {0};
+	if (geteuid() || getenv("ZAPRET_SHARED_UTUN")) return 1;
+	int fd = macos_utun_open(name, sizeof(name));
+	if (fd < 0 || strcmp(name, "utun50") || dup2(fd, 9) < 0) return 1;
+	if (fd != 9) close(fd);
+	if (fcntl(9, F_SETFD, 0) || setenv("ZAPRET_SHARED_UTUN", "1", 1)) return 1;
+	execl("/bin/bash", "bash", "/opt/zapret-macos/nfqws/run.sh", (char *)NULL);
+	return 1;
+}
+
+// Do not consume packets until the previous reader has gone. A worker only
+// reports ready after the BPF sender, capture, privilege drop and Lua init.
+int macos_utun_ready(void)
+{
+	const char *prior = getenv("ZAPRET_PREVIOUS_PID");
+	if (!prior || !*prior) return 0;
+	char *end;
+	long pid = strtol(prior, &end, 10);
+	if (*end || pid <= 1 || pid > 999999 || !getenv("ZAPRET_SHARED_UTUN")) return -1;
+	pid_t parent = getppid();
+	if (parent <= 1 || write(8, "R", 1) != 1) return -1;
+	close(8);
+	for (int i = 0; i < 5000 && getppid() == parent; ++i) {
+		if (kill((pid_t)pid, 0) == -1 && errno == ESRCH) return 0;
+		usleep(2000);
+	}
+	return -1;
+}
 #endif
