@@ -51,7 +51,7 @@ EN = {
 "Код приложения, движка и прокси Telegram на GitHub.": "App, engine and Telegram proxy source code on GitHub.",
 "После возврата zapret пропустит текущую версию при автоматическом обновлении.": "After going back, automatic updates will skip the version you are using now.",
 "Выберите протокол игры. Если он неизвестен, выберите «Оба».": "Choose the protocol your game uses. If unsure, select Both.",
-"Только для стратегий Windows. Меняет объём данных, которые YouTube может отправить до подтверждения получения.": "Windows strategies only. Adjusts how much video data YouTube can send before receiving an acknowledgment.",
+"Если видео часто останавливается, попробуйте выключить эту настройку и обновить страницу.": "If playback keeps stopping, try turning this off and refreshing the page.",
 "Оптимизировать загрузку видео YouTube": "Optimize YouTube video loading",
 "В адаптивном режиме zapret сможет измерять скорость загрузки видео и подбирать настройки.": "In adaptive mode, zapret can measure video download speed and adjust settings.",
 "Загружать видео YouTube по TCP": "Load YouTube videos over TCP",

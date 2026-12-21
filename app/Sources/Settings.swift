@@ -188,21 +188,23 @@ struct SettingsPage: View {
                 ) {
                     Button("Настроить…") { telegramSheet = true }.buttonStyle(PillButtonStyle(tint: .gray))
                 }
-                SettingsRow(
-                    symbol: "play.rectangle.fill", tint: Theme.youtube, title: "Загружать видео YouTube по TCP",
-                    text: "В адаптивном режиме zapret сможет измерять скорость загрузки видео и подбирать настройки."
-                ) {
-                    toggle(!s.videoQuic) { v in Task { await model.setVideoTCP(v) } }
-                        .help("Позволяет измерять скорость видео в адаптивном режиме.")
-                        .disabled(s.strategy != Strategy.adaptive.name)
+                if s.strategy == Strategy.adaptive.name {
+                    SettingsRow(
+                        symbol: "play.rectangle.fill", tint: Theme.youtube, title: "Загружать видео YouTube по TCP",
+                        text: "В адаптивном режиме zapret сможет измерять скорость загрузки видео и подбирать настройки."
+                    ) {
+                        toggle(!s.videoQuic) { v in Task { await model.setVideoTCP(v) } }
+                            .help("Позволяет измерять скорость видео в адаптивном режиме.")
+                    }
                 }
-                SettingsRow(
-                    symbol: "play.rectangle", tint: Theme.youtube, title: "Оптимизировать загрузку видео YouTube",
-                    text: "Только для стратегий Windows. Меняет объём данных, которые YouTube может отправить до подтверждения получения."
-                ) {
-                    toggle(s.videoWindow) { v in Task { await model.setVideoWindow(v) } }
-                        .help("Попробуйте выключить, если видео на стратегии Windows часто останавливается.")
-                        .disabled(!s.strategy.hasPrefix("nfqws "))
+                if Strategy(name: s.strategy).isWindows {
+                    SettingsRow(
+                        symbol: "play.rectangle", tint: Theme.youtube, title: "Оптимизировать загрузку видео YouTube",
+                        text: "Если видео часто останавливается, попробуйте выключить эту настройку и обновить страницу."
+                    ) {
+                        toggle(s.videoWindow) { v in Task { await model.setVideoWindow(v) } }
+                            .help("Попробуйте выключить, если видео на стратегии Windows часто останавливается.")
+                    }
                 }
                 SettingsRow(
                     symbol: "gamecontroller.fill", tint: Theme.lagoon, title: "Игры",
@@ -388,11 +390,11 @@ struct SettingsRow<Accessory: View>: View {
             HStack(spacing: 14) {
                 IconTile(symbol: symbol, gradient: LinearGradient(colors: [tint.opacity(0.8), tint], startPoint: .top, endPoint: .bottom), size: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L(title)).font(.system(size: 14, weight: .semibold))
+                    Text(L(title)).font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                     Text(L(text)).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
-                accessory
+                accessory.fixedSize(horizontal: true, vertical: false)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)

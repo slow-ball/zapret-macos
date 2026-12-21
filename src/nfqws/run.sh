@@ -243,7 +243,12 @@ load_rules()
 	} | /sbin/pfctl -a "$ANCHOR" -f - 2>/dev/null
 }
 
-v6_ok() { "$@" curl -6 -s -o /dev/null -m 5 https://www.google.com/generate_204; }
+v6_ok()
+{
+	local code
+	code=$("$@" /usr/bin/curl -q -6 --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' https://www.google.com/generate_204) &&
+		[ "$code" = 204 ]
+}
 
 # IPv6 through utunws when there is IPv6 at all and a test request as an ordinary user passes.
 # strategy tests (ZAPRET_NO_V6=1) skip it: it takes seconds, and IPv4 is enough for them

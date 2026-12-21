@@ -196,14 +196,20 @@ engine_files_own()
 install_sudoers()
 {
 	local f=/etc/sudoers.d/zapret-macos tmp c
-	tmp=$(mktemp)
+	tmp=$(mktemp) || return 1
 	{
 		echo "# zapret-macos: the app runs these without a password"
 		printf '%%admin ALL=(root) NOPASSWD:'
 		for c in zapret engine telegram; do
 			printf ' %s clear-log %s,' "$RT/zapret.sh" "$c"
 		done
-		for c in start stop check scope game video autostart watchdog autoupdate learn found diag telegram site sites-check dns deep repair update reset pack custom hosts vpn; do
+		for c in stop reset diag "diag --tags" repair "repair --json" "repair --net --json" "repair --proxy --json" \
+			"scope all" "scope smart" "scope lists" "game off" "game tcp" "game udp" "game all" \
+			"video window-on" "video window-off" "video tcp" "video quic" "vpn keep" "vpn auto" \
+			"autostart on" "autostart off" "watchdog on" "watchdog off" "autoupdate on" "autoupdate off"; do
+			printf ' %s %s,' "$RT/zapret.sh" "$c"
+		done
+		for c in start check learn found telegram site sites-check dns deep update pack custom hosts; do
 			printf ' %s %s, %s %s *,' "$RT/zapret.sh" $c "$RT/zapret.sh" $c
 		done | sed 's/,$//'
 		echo

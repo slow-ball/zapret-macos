@@ -48,6 +48,8 @@ jobs:
           build/utunws.sh dist
           mkdir u && tar -xzf dist/utunws.tar.gz -C u
           build/check-nfqws.sh u/bin/utunws
+          bash tests/engine_sanitizers.sh u/bin/flowseal.dylib
+          bash tests/ipv6_probe.sh
   app:
     runs-on: macos-15-intel
     steps:

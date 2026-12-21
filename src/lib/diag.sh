@@ -190,11 +190,11 @@ cmd_diag()
 	for p in spoofdpi ciadpi byedpi goodbyedpi warp-svc sing-box xray v2ray mihomo clash hiddify nekoray; do
 		pgrep -qix "$p" && { warn "запущен %s — может конфликтовать с zapret" "$p"; hint monitor; }
 	done
-	if ifconfig | grep -q 'inet6 2[0-9a-f]*:'; then
+	if /sbin/route -n get -inet6 default >/dev/null 2>&1; then
 		if [ "$(cat /var/run/zapret-macos.nfqws-ipv6 2>/dev/null)" = 1 ]; then
 			ok "есть IPv6 — nfqws обрабатывает и его"
 		else
-			ok "есть IPv6 — nfqws его не обрабатывает, сайты открываются по IPv4"
+			ok "Маршрут IPv6 есть, обработка IPv6 в движке выключена"
 		fi
 	fi
 	u=$(dig +short +time=2 +tries=1 www.youtube.com 2>/dev/null | grep -E '^[0-9.]+$' | tail -1)

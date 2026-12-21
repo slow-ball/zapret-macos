@@ -54,7 +54,7 @@ VPN не обнаружен	no VPN
 системный прокси не настроен	no system proxy
 запущен %s — может конфликтовать с zapret	%s is running — it may conflict with zapret
 есть IPv6 — nfqws обрабатывает и его	there is IPv6 — nfqws handles it too
-есть IPv6 — nfqws его не обрабатывает, сайты открываются по IPv4	there is IPv6 — nfqws doesn't handle it, sites open over IPv4
+Маршрут IPv6 есть, обработка IPv6 в движке выключена	IPv6 route present, engine IPv6 processing off
 DNS не ответил на www.youtube.com	DNS didn't answer for www.youtube.com
 DNS подменяет YouTube (%s) — указать 1.1.1.1 / 8.8.8.8 в настройках сети	DNS fakes YouTube (%s) — set 1.1.1.1 / 8.8.8.8 in the network settings
 DNS отвечает нормально (%s)	DNS answers fine (%s)

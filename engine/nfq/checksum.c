@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "checksum.h"
+#include <string.h>
 #include <netinet/in.h>
 
 //#define htonll(x) ((1==htonl(1)) ? (x) : ((uint64_t)htonl((x) & 0xFFFFFFFF) << 32) | htonl((x) >> 32))
@@ -115,9 +116,12 @@ void ip4_fix_checksum(struct ip *ip)
 
 uint16_t csum_ipv6_magic(const void *saddr, const void *daddr, size_t len, uint8_t proto, uint16_t sum)
 {
-	uint64_t a = (uint64_t)sum + htonl(len+proto) +
-			*(uint32_t*)saddr + *((uint32_t*)saddr+1) + *((uint32_t*)saddr+2) + *((uint32_t*)saddr+3) + 
-			*(uint32_t*)daddr + *((uint32_t*)daddr+1) + *((uint32_t*)daddr+2) + *((uint32_t*)daddr+3);
+	// IPv6 addresses may be in packed headers. Keep native byte order.
+	uint32_t src[4], dst[4];
+	memcpy(src, saddr, sizeof(src));
+	memcpy(dst, daddr, sizeof(dst));
+	uint64_t a = (uint64_t)sum + htonl(len+proto);
+	for (size_t i = 0; i < 4; i++) a += (uint64_t)src[i] + dst[i];
 	return ~from64to16(a);
 }
 
@@ -127,7 +131,7 @@ void tcp4_fix_checksum(struct tcphdr *tcp,size_t len, const struct in_addr *src_
 	tcp->th_sum = 0;
 	tcp->th_sum = csum_tcpudp_magic(src_addr->s_addr,dest_addr->s_addr,len,IPPROTO_TCP,csum_partial(tcp,len));
 }
-void tcp6_fix_checksum(struct tcphdr *tcp,size_t len, const struct in6_addr *src_addr, const struct in6_addr *dest_addr)
+void tcp6_fix_checksum(struct tcphdr *tcp,size_t len, const void *src_addr, const void *dest_addr)
 {
 	tcp->th_sum = 0;
 	tcp->th_sum = csum_ipv6_magic(src_addr,dest_addr,len,IPPROTO_TCP,csum_partial(tcp,len));
@@ -145,7 +149,7 @@ void udp4_fix_checksum(struct udphdr *udp,size_t len, const struct in_addr *src_
 	udp->uh_sum = 0;
 	udp->uh_sum = csum_tcpudp_magic(src_addr->s_addr,dest_addr->s_addr,len,IPPROTO_UDP,csum_partial(udp,len));
 }
-void udp6_fix_checksum(struct udphdr *udp,size_t len, const struct in6_addr *src_addr, const struct in6_addr *dest_addr)
+void udp6_fix_checksum(struct udphdr *udp,size_t len, const void *src_addr, const void *dest_addr)
 {
 	udp->uh_sum = 0;
 	udp->uh_sum = csum_ipv6_magic(src_addr,dest_addr,len,IPPROTO_UDP,csum_partial(udp,len));

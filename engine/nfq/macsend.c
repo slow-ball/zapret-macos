@@ -139,7 +139,9 @@ bool macsend_packet(sa_family_t family, const void *packet, size_t length)
 		errno = EINVAL;
 		return false;
 	}
-	uint8_t frame[ETHER_HDR_LEN + 65535];
+	// Align the IP header following the 14-byte Ethernet header.
+	uint8_t storage[2 + ETHER_HDR_LEN + 65535] __attribute__((aligned(8)));
+	uint8_t *frame = storage + 2;
 	struct ether_header *ethernet = (struct ether_header *)frame;
 	memcpy(ethernet->ether_dhost, family == AF_INET6 ? gateway6_mac : gateway4_mac, ETHER_ADDR_LEN);
 	memcpy(ethernet->ether_shost, source_mac, ETHER_ADDR_LEN);
@@ -155,6 +157,8 @@ bool macsend_packet(sa_family_t family, const void *packet, size_t length)
 	memcpy(frame + ETHER_HDR_LEN, packet, length);
 	if (family == AF_INET)
 	{
+		if (length < sizeof(struct ip) || (frame[ETHER_HDR_LEN] & 15) < 5 ||
+		    (size_t)(frame[ETHER_HDR_LEN] & 15) * 4 > length) { errno = EINVAL; return false; }
 		struct ip *ip = (struct ip *)(frame + ETHER_HDR_LEN);
 		ip4_fix_checksum(ip);
 	}
