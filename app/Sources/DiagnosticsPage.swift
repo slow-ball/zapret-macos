@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The first letter of a line of the checks in capitals: they are sentences, and a lowercase start
-/// looks as if it was written in a hurry. "iPhone", "zapret" as a name — a capital is fine there too
 func sentenceCapitalized(_ text: String) -> String {
+    if text.hasPrefix("https://") || text.hasPrefix("http://") { return text }
     guard let first = text.first, first.isLowercase else { return text }
     return first.uppercased() + String(text.dropFirst())
 }
@@ -10,6 +9,7 @@ func sentenceCapitalized(_ text: String) -> String {
 struct DiagnosticsPage: View {
     @Environment(AppModel.self) private var model
     @State private var reportSheet = false
+    @State private var videoExpanded = false
     @State private var mediaURL = ""
     @State private var mediaResult: String?
     @State private var probingVideo = false
@@ -30,20 +30,31 @@ struct DiagnosticsPage: View {
             }
             NextFix()
             IntegrityCard()
-            DisclosureGroup("Проверить загрузку видео YouTube") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Вставьте адрес запроса videoplayback из вкладки «Сеть» браузера. Адрес используется только для этой проверки.").font(.caption)
-                    TextField("https://…googlevideo.com/videoplayback", text: $mediaURL)
-                    Button("Проверить видео") {
-                        let url = mediaURL
-                        probingVideo = true
-                        Task {
-                            mediaResult = await Health.videoSample(url)
-                            probingVideo = false
-                        }
-                    }.disabled(probingVideo || mediaURL.isEmpty)
-                    if let mediaResult { Text(mediaResult).font(.caption) }
-                }.padding(.top, 8)
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    withAnimation(Theme.spring) { videoExpanded.toggle() }
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "chevron.right").font(.caption.bold()).rotationEffect(.degrees(videoExpanded ? 90 : 0))
+                        Text("Проверить загрузку видео YouTube")
+                        Spacer(minLength: 0)
+                    }.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if videoExpanded {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Вставьте адрес запроса videoplayback из вкладки «Сеть» браузера. Адрес используется только для этой проверки.").font(.caption)
+                        TextField("https://…googlevideo.com/videoplayback", text: $mediaURL)
+                        Button("Проверить видео") {
+                            let url = mediaURL
+                            probingVideo = true
+                            Task {
+                                mediaResult = await Health.videoSample(url)
+                                probingVideo = false
+                            }
+                        }.disabled(probingVideo || mediaURL.isEmpty)
+                        if let mediaResult { Text(mediaResult).font(.caption) }
+                    }.padding(.top, 8)
+                }
             }
             if let e = model.diagError {
                 Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn)

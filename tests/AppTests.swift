@@ -377,6 +377,10 @@ struct AppTests {
 
     // diag --tags
     static func diagnostics() {
+        for url in ["https://www.youtube.com/", "http://example.org/Case?ID=X"] {
+            eq("Регистр ссылки в проверке", sentenceCapitalized(url), url)
+        }
+        eq("Регистр обычной проверки", sentenceCapitalized("работает"), "Работает")
         let out = """
             zapret-macos 1.1.0, macOS 26.1, arm64
 
