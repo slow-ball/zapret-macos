@@ -203,6 +203,17 @@ finish_update()
 	if app_installed; then ZAPRET_PROJECT="$PROJECT" "$new" app --if-outdated; fi
 }
 
+remove_runtime()
+{
+	local i
+	[ -n "$RT" ] && [ "$RT" != / ] || return 1
+	for i in 1 2 3 4 5; do
+		rm -rf "$RT" 2>/dev/null && [ ! -e "$RT" ] && return 0
+		sleep 0.2
+	done
+	return 1
+}
+
 cmd_uninstall()
 {
 	need_root uninstall "$@"
@@ -229,6 +240,6 @@ cmd_uninstall()
 	rmdir /var/run/zapret-macos.telegram.lock 2>/dev/null || :
 	rm -f /var/run/zapret-macos.nfqws-{game,ipv6,waiting} "$LOG" "$NQ_LOG" /var/log/zapret-macos-telegram.log
 	rm -f /etc/sudoers.d/zapret-macos
-	rm -rf "$RT"
+	remove_runtime || { bad "Не удалось удалить папку службы"; return 1; }
 	ok "zapret удалён. Папку проекта можно удалить вручную."
 }

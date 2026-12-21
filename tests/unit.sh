@@ -1029,6 +1029,23 @@ select_fixture()
 )
 check "выбор без запуска только при остановленной службе" select_fixture
 
+remove_runtime_fixture()
+(
+	RT=$TMP/remove-runtime
+	mkdir "$RT"
+	local n=0
+	sleep() { :; }
+	rm() {
+		n=$((n + 1))
+		[ "$n" = 2 ] || return 1
+		rmdir "$RT"
+	}
+	remove_runtime && [ "$n" = 2 ] || return 1
+	mkdir "$RT"
+	! remove_runtime && [ "$n" = 7 ]
+)
+check "удаление: временная и постоянная ошибка" remove_runtime_fixture
+
 uninstall_fixture()
 (
 	# Record every target, never issue a removal or service command on this Mac.
@@ -1047,6 +1064,7 @@ uninstall_fixture()
 	dns_remove_ours() { echo profiles >> "$RT/steps"; }
 	ok() { :; }
 	rm() { printf '%s\n' "$@" >> "$RT/steps"; }
+	remove_runtime() { rm -rf "$RT"; }
 	rmdir() { printf '%s\n' "$@" >> "$RT/steps"; }
 	cmd_uninstall --yes || return 1
 	for item in restore profiles "$NQ_PLIST" "$TG_PLIST" "$LEARN_BG" /var/run/zapret-macos.guard /var/run/zapret-macos.telegram.lock /etc/sudoers.d/zapret-macos; do

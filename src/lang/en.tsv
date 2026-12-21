@@ -358,3 +358,4 @@ vpn: keep или auto	vpn: keep or auto
   Запусков службы за 10 минут · %s	  Service starts in 10 minutes · %s
 Стратегии · %s	Strategies · %s
 %sСостояние движка%s	%sEngine status%s
+Не удалось удалить папку службы	Could not remove the service directory
