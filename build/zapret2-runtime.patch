@@ -120,9 +120,8 @@ index de39b25..cea5eb2 100644
  
  	ApplyDefaultBlobs(&params.blobs);
  
-@@ -3450,15 +3470,8 @@ fmark_err:
+@@ -3611,14 +3631,7 @@
  	}
- 	DLOG("ipcache lifetime %us\n", params.ipcache_lifetime);
  
 -#ifdef __linux__
 -	result = nfq_main();

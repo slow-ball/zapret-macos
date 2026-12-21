@@ -33,7 +33,7 @@ struct AppTests {
         eq("качество: видео зависло", QualityPoint(video: "stalled").failure, true)
         let zero = "2026-12-18 01:00:31.943 Df playbackRate changed to 0.000000 for com.google.Chrome\n"
         let resume = "2026-12-18 01:00:40.943 Df playbackRate changed to 2.000000 for com.google.Chrome"
-        eq("Chrome: возможный сбой", ChromePlayback.possibleStall(zero + resume) != nil, true)
+        eq("Chrome: возможный сбой", ChromePlayback.possibleStall(zero + resume)?.duration, 9)
         eq("Chrome: пауза", ChromePlayback.possibleStall(zero + "com.google.Chrome setting playback state to Paused\n" + resume), nil)
         eq("Chrome: короткий перерыв", ChromePlayback.possibleStall(zero + resume.replacingOccurrences(of: "40.943", with: "32.943")), nil)
         let a = Measurement(result: CheckResult(name: "test", ok: true, kbps: 700, voice: true), excluded: "")

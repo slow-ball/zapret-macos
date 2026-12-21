@@ -29,12 +29,12 @@ struct QualityPoint: Codable, Identifiable {
 }
 
 enum ChromePlayback {
-    static func possibleStall(_ lines: String) -> Date? {
+    static func possibleStall(_ lines: String) -> DateInterval? {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
         var stopped: Date?
-        var result: Date?
+        var result: DateInterval?
         for line in lines.split(separator: "\n") where line.contains("com.google.Chrome") {
             if line.contains("setting playback state") { stopped = nil; continue }
             guard let range = line.range(of: "playbackRate changed to "),
@@ -43,7 +43,7 @@ enum ChromePlayback {
             if rate == 0 {
                 stopped = stopped ?? date
             } else if let start = stopped {
-                if date.timeIntervalSince(start) >= 3 { result = date }
+                if date.timeIntervalSince(start) >= 3 { result = DateInterval(start: start, end: date) }
                 stopped = nil
             }
         }
@@ -54,7 +54,7 @@ enum ChromePlayback {
 extension AppModel {
     func addQuality(_ point: QualityPoint) {
         guard !demo, Snapshot.folder == nil else { return }
-        quality = QualityPoint.recent(quality + [point])
+        quality = QualityPoint.recent((quality + [point]).sorted { $0.date < $1.date })
         LocalRecord.save(quality, "quality")
     }
 
@@ -75,10 +75,17 @@ extension AppModel {
         ]
         let output = await Shell.execute(p, timeout: 4)
         guard output.ok, generation == videoGeneration, !asleep, UserDefaults.standard.bool(forKey: "chromeSignals"),
-            let date = ChromePlayback.possibleStall(output.out), date > previous
+            let pause = ChromePlayback.possibleStall(output.out), pause.end > previous
         else { return }
-        addQuality(QualityPoint(event: .chrome))
-        PlaybackLog.write(L("Chrome · возможная остановка воспроизведения"))
+        addQuality(QualityPoint(date: pause.start, event: .chrome))
+        let time = DateFormatter()
+        time.dateFormat = "HH:mm:ss.SSS"
+        let stable = max(lastStrategyChange, networkChangedAt ?? .distantPast) < pause.start
+        let context = stable ? videoContext : "context changed"
+        PlaybackLog.write(
+            L("Chrome · возможная остановка воспроизведения") + " · " + time.string(from: pause.start)
+                + String(format: " · %.2fs · ", pause.duration) + context)
+        if stable && Date().timeIntervalSince(pause.end) < 15 { inspectStall() }
     }
 
     func exportQuality() async throws {

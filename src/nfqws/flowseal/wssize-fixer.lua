@@ -1,4 +1,4 @@
--- From bol-van/zapret2 248baa775e8469cdb525686d41610300d8b7e958.
+-- From bol-van/zapret2 b2be05b5b98474181af719c6b1bffb2fabe987ae.
 local function pos_parse(spos)
 	local mode = string.sub(spos,1,1)
 	if mode=='x' or mode=='a' then
@@ -29,33 +29,44 @@ function wssize_fixer(ctx, desync)
 	local verdict = VERDICT_PASS
 	direction_cutoff_opposite(ctx, desync)
 	if direction_check(desync) then
-		if desync.arg.cutoff and not desync.track.lua_state.wssize_fixer_cutoff_range then
-			-- precompose parsed cutoff range
-			local pos_parsed = pos_parse(desync.arg.cutoff)
-			if not pos_parsed then
-				error("wssize_fixer: invalid cutoff pos '"..desync.arg.cutoff.."'")
-			end
-			desync.track.lua_state.wssize_fixer_cutoff_range = {from = pos_parsed}
+		-- per connection per instance state
+		if not desync.track.lua_state.wssize_fixer then desync.track.lua_state.wssize_fixer = {} end
+		local st = desync.track.lua_state.wssize_fixer[desync.func_instance]
+		if not st then
+			st = {}
+			desync.track.lua_state.wssize_fixer[desync.func_instance] = st
 		end
-		if not desync.track.lua_state.wssize_fixer_scale_delta then
+		if not st.scale_delta then
 			if desync.arg.scale then
 				local scale = tonumber(desync.arg.scale)
-				desync.track.lua_state.wssize_fixer_scale_delta = scale<desync.track.pos.direct.tcp.scale and (desync.track.pos.direct.tcp.scale - scale) or 0
+				st.scale_delta = scale<desync.track.pos.direct.tcp.scale and (desync.track.pos.direct.tcp.scale - scale) or 0
 			else
-				desync.track.lua_state.wssize_fixer_scale_delta = 0
+				st.scale_delta = 0
 			end
 		end
 
-		if desync.track.lua_state.wssize_fixer_cutoff then
+		if st.cutoff then
 			-- fixer
-			local wsize_old = desync.dis.tcp.th_win
-			desync.dis.tcp.th_win = bitlshift(wsize_old, desync.track.lua_state.wssize_fixer_scale_delta)
-			if desync.dis.tcp.th_win>0xFFFF then desync.dis.tcp.th_win=0xFFFF end
-			if b_debug then
-				DLOG("wssize_fixer: fix winsize from "..wsize_old.." to "..desync.dis.tcp.th_win.." scale_delta "..desync.track.lua_state.wssize_fixer_scale_delta)
+			if desync.dis.tcp.th_win>0 then
+				local wsize_old = desync.dis.tcp.th_win
+				desync.dis.tcp.th_win = bitlshift(wsize_old, st.scale_delta)
+				if desync.dis.tcp.th_win>0xFFFF then desync.dis.tcp.th_win=0xFFFF end
+				if b_debug then
+					DLOG("wssize_fixer: fix winsize from "..wsize_old.." to "..desync.dis.tcp.th_win.." scale_delta "..st.scale_delta)
+				end
+				verdict = VERDICT_MODIFY
 			end
-			verdict = VERDICT_MODIFY
 		else
+			if desync.arg.cutoff and st.cutoff_range==nil then
+				-- precompose parsed cutoff range. false means parse failed. must run once, else error() repeats on every packet
+				local pos_parsed = pos_parse(desync.arg.cutoff)
+				if not pos_parsed then
+					instance_cutoff_shim(ctx, desync)
+					error("wssize_fixer: invalid cutoff pos '"..desync.arg.cutoff.."'")
+				end
+				st.cutoff_range = {from = pos_parsed}
+			end
+
 			if wsize_rewrite(desync.dis, desync.arg) then
 				verdict = VERDICT_MODIFY
 			end
@@ -64,24 +75,26 @@ function wssize_fixer(ctx, desync)
 			if #desync.dis.payload>0 and (not desync.arg.forced_cutoff or in_list(desync.arg.forced_cutoff, desync.l7payload)) then
 				b_cutoff=true
 				DLOG("wssize_fixer: forced cutoff")
-			elseif desync.track.lua_state.wssize_fixer_cutoff_range then
-				if pos_check_from(desync,desync.track.lua_state.wssize_fixer_cutoff_range) then
+			elseif st.cutoff_range then
+				if pos_check_from(desync, st.cutoff_range) then
 					b_cutoff=true
 					if b_debug then
 						DLOG("wssize_fixer: pos cutoff reached : "..
-							pos_str(desync, desync.track.lua_state.wssize_fixer_cutoff_range.from)..
-							" >= " .. pos_str(nil, desync.track.lua_state.wssize_fixer_cutoff_range.from))
+							pos_str(desync, st.cutoff_range.from)..
+							" >= " .. pos_str(nil, st.cutoff_range.from))
 					end
 				elseif b_debug then
 					DLOG("wssize_fixer: pos cutoff not reached : "..
-						pos_str(desync, desync.track.lua_state.wssize_fixer_cutoff_range.from)..
-						" < " .. pos_str(nil, desync.track.lua_state.wssize_fixer_cutoff_range.from))
+						pos_str(desync, st.cutoff_range.from)..
+						" < " .. pos_str(nil, st.cutoff_range.from))
 				end
 			end
 			if b_cutoff then
-				if desync.track.lua_state.wssize_fixer_scale_delta>0 then
+				st.cutoff_range = nil -- save memory
+
+				if st.scale_delta>0 then
 					-- start fixer till the end of the tcp
-					desync.track.lua_state.wssize_fixer_cutoff = true
+					st.cutoff = true
 				else
 					-- nothing to fix
 					instance_cutoff_shim(ctx, desync)

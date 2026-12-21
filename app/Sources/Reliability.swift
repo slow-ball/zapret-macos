@@ -88,6 +88,12 @@ extension AppModel {
         return nil
     }
 
+    var videoContext: String {
+        let strategy = Strategy(name: status.strategy)
+        guard strategy.isWindows else { return "window=n/a" }
+        return "strategy=\(status.strategy) · windowSetting=\(status.videoWindow)"
+    }
+
     func inspectStall(decoding: Bool = false, empty: Bool = false) {
         guard !demo, Snapshot.folder == nil, !asleep, status.running, !status.vpn, Date().timeIntervalSince(lastStallProbe) >= 30 else { return }
         lastStallProbe = Date()
@@ -102,7 +108,7 @@ extension AppModel {
             guard revision == networkRevision, generation == videoGeneration, strategy == status.strategy, !asleep, status.running, !status.vpn else { return }
             let hint = StallHint.classify(online: online, endpoint: endpoint, decoding: decoding, empty: empty)
             let context = recent ? " · " + L("Стратегия менялась за последние 30 с") : ""
-            PlaybackLog.write(hint.label + context + " · Googlevideo 204 · \(endpoint) · Apple HTTP · \(online ? "OK" : "fail")")
+            PlaybackLog.write(hint.label + context + " · " + videoContext + " · Googlevideo 204 · \(endpoint) · Apple HTTP · \(online ? "OK" : "fail")")
         }
     }
 
@@ -117,7 +123,7 @@ extension AppModel {
         let details = [
             "strategy=\(label)", "pack=\(status.pack)", "VPN=\(status.vpn)", "zapret=\(status.running)",
             "network=\(networkRevision)", "change=\(ago(networkChangedAt))", "sleep=\(ago(sleepAt))", "wake=\(ago(wakeAt))",
-            "check=\(ago(lastHealth))", "monitor=\(playbackTest != nil)", "sample=\(mediaState)",
+            "check=\(ago(lastHealth))", "windowSetting=\(status.videoWindow)", "monitor=\(playbackTest != nil)", "sample=\(mediaState)",
         ]
         addQuality(QualityPoint(event: .reported))
         PlaybackLog.write(L("Пользователь отметил зависание") + " · " + details.joined(separator: " · "))
