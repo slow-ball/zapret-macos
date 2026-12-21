@@ -59,6 +59,7 @@ final class AppModel {
                 CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown),
                 CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel)) > 300
     }
+    var lastStrategyChange = Date.distantPast
     var lastStallProbe = Date.distantPast
     var lastHealth = Date.distantPast
     var telegramBusy = false
@@ -340,6 +341,7 @@ final class AppModel {
             if !new.vpn { vpnNotified = false }
             scheduleRecovery()
         }
+        if old.running && new.running && old.strategy != new.strategy { lastStrategyChange = Date() }
         if old.strategy != new.strategy || old.running != new.running || old.pack != new.pack {
             connectionTrend = ConnectionTrend()
             invalidatePlayback()

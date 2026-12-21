@@ -2,24 +2,12 @@
 
 ## 1.0.7
 
+- Switching strategies keeps the network interface active.
+- Adaptive mode remembers settings for each network.
+- Favorite strategies are available from the menu bar.
+- The log shows possible causes of YouTube stalls.
 - Transfer settings and custom strategies in one file.
-- Improved network recovery after waking from sleep.
-- Sustained slowdowns are recorded in the log.
-- YouTube TCP window adjustment is on by default for Windows strategies.
-- Adaptive mode accounts for failures and speed fluctuations.
-- The Telegram proxy closes stalled connections individually.
-- Adaptive mode remembers settings for different networks.
-- Quick access to favorite strategies in the menu bar.
-- Weekly check statistics and diagnostic tips.
-- Full strategy pack validation before updates.
-- Improved handling of network errors in the engine.
-
-- Fixed hangs when stopping zapret or changing strategies.
-- If a new strategy fails to start, zapret restores the previous one.
-- Independent YouTube, Discord and voice checks.
-- A 24-hour chart and ZIP report export in the journal.
-- Notification preferences for outages, recovery and updates.
-- Automatic updates download in the active window and install on next launch.
+- zapret checks the archive and available disk space before updating.
 
 ## 1.0.6
 

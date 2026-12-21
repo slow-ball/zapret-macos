@@ -3,6 +3,10 @@ import SwiftUI
 /// Development aid: with ZAPRET_SNAPSHOT=<folder> the app draws every page and the menu panel
 /// into PNG files there and quits. Capturing its own windows needs no screen recording permission.
 enum Snapshot {
+    static var width: CGFloat {
+        let value = Int(ProcessInfo.processInfo.environment["ZAPRET_SNAPSHOT_WIDTH"] ?? "") ?? 860
+        return CGFloat(min(860, max(560, value)))
+    }
     static var folder: String? { ProcessInfo.processInfo.environment["ZAPRET_SNAPSHOT"] }
 
     @MainActor
@@ -17,7 +21,7 @@ enum Snapshot {
             shots.append(("welcome", AnyView(WelcomeView().padding(28).frame(width: 760).background(.background)), NSSize(width: 760, height: 760)))
             // the journal shows the real logs of this mac: not for the README
             for page in Page.allCases where page != .journal {
-                shots.append((page.rawValue, AnyView(PageHost(page: page).fixedSize()), NSSize(width: 860, height: 900)))
+                shots.append((page.rawValue, AnyView(PageHost(page: page).fixedSize()), NSSize(width: Snapshot.width, height: 900)))
             }
             // the menu bar icon, both states, enlarged
             for running in [true, false] {
@@ -120,7 +124,7 @@ private struct PageHost: View {
             .padding(.top, 40)
             .padding(.bottom, 36)
         }
-        .frame(width: 860)
+        .frame(width: Snapshot.width)
         .background(.background)
     }
 }

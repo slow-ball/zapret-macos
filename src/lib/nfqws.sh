@@ -382,9 +382,10 @@ nfqws_reload()
 {
 	[ -f "$NQ_READY" ] && launchctl print system/$NQ_LABEL >/dev/null 2>&1 || return 1
 	[ "$(cat /var/run/zapret-macos.nfqws-game 2>/dev/null)" = "$(game_mode)" ] || return 1
-	rm -f "$NQ_READY"
+	rm -f "$NQ_READY" "$RT/handoff.failed"
 	launchctl kill SIGHUP system/$NQ_LABEL >/dev/null 2>&1 || return 1
-	nfqws_wait_ready && running
+	nfqws_wait_ready && running || return 1
+	[ ! -f "$RT/handoff.failed" ] || return 2
 }
 
 nfqws_launch()

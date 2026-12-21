@@ -16,6 +16,7 @@ permissions:
   contents: write
   pull-requests: write
   actions: write
+  issues: write
 
 jobs:
   import:
@@ -46,6 +47,10 @@ jobs:
           curl -fsSL -o w.tar.gz "https://github.com/Flowseal/zapret-discord-youtube/archive/refs/tags/${{ steps.v.outputs.latest }}.tar.gz"
           mkdir w && tar -xzf w.tar.gz -C w --strip-components=1
           test "$(tr -d '\r\n' <w/.service/version.txt)" = "${{ steps.v.outputs.latest }}"
+      - name: convert strategies
+        id: convert
+        if: steps.v.outputs.new == '1'
+        run: |
           build/import-windows.py w src/nfqws --lists src
           rm -rf w w.tar.gz
           # the fakes the new strategies name, ours
@@ -55,8 +60,29 @@ jobs:
         run: |
           build/utunws.sh dist
           mkdir u && tar -xzf dist/utunws.tar.gz -C u
+      - name: verify compatibility
+        id: verify
+        if: steps.v.outputs.new == '1'
+        run: |
           set -o pipefail
           build/check-nfqws.sh u/bin/utunws | tee check.txt
+      - name: report compatibility failure
+        if: failure() && (steps.convert.outcome == 'failure' || steps.verify.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.latest }}
+        run: |
+          set -eo pipefail
+          title="Flowseal $VERSION · проверка совместимости"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "[$title]($url)" >> "$GITHUB_STEP_SUMMARY"
+          found=$(gh issue list --state open --search "in:title Flowseal $VERSION" --json title --jq '.[].title')
+          if ! grep -Fxq "$title" <<< "$found"; then
+            gh issue create --title "$title" --body "Импорт остановлен. [Журнал проверки]($url)"
+          fi
+      - name: pack
+        if: success() && steps.v.outputs.new == '1'
+        run: |
           build/pack.sh dist
           rm -rf u dist
       - name: pull request

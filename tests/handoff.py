@@ -27,6 +27,11 @@ def switch(script, strategy):
     try:
         exchange(connection)
         before = connection.sock
+        # Keep a response open across the handoff, then reuse the same TLS socket.
+        connection.request("GET", "/robots.txt", headers={"Connection": "keep-alive"})
+        download = connection.getresponse()
+        assert download.status == 200 and not download.will_close
+        assert download.read(1)
         with subprocess.Popen(["sudo", "-n", script, "start", strategy], stdout=subprocess.DEVNULL) as command:
             retained = True
             while command.poll() is None:
@@ -42,6 +47,7 @@ def switch(script, strategy):
         assert current.read_text().strip() == strategy
         assert Path("/var/run/zapret-macos.nfqws-ready").exists()
         assert not Path("/var/run/zapret-macos.handoff").exists()
+        assert download.read()
         exchange(connection)
         assert connection.sock is before
         print("Interface and HTTPS connection retained", flush=True)

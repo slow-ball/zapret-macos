@@ -127,12 +127,19 @@ extension AppModel {
                 let generation = videoGeneration
                 let name = status.strategy
                 let probe = Task {
-                    await VideoProbe.sample(
+                    var decoding = false
+                    var empty = false
+                    return await VideoProbe.sample(
                         extended: true,
+                        onMetrics: {
+                            decoding = $0; empty = $1
+                        },
                         onState: { [self] value in
                             guard generation == videoGeneration, !Task.isCancelled, status.running, !status.vpn, status.strategy == name else { return }
-                            if value == "stalled" && mediaState != value { addQuality(QualityPoint(event: .stall)); inspectStall() }
-                            if value == "failed" { inspectStall() }
+                            if value == "stalled" && mediaState != value {
+                                addQuality(QualityPoint(event: .stall)); inspectStall(decoding: decoding, empty: empty)
+                            }
+                            if value == "failed" { inspectStall(decoding: decoding, empty: empty) }
                             let result = CheckResult(
                                 name: name, ok: value == "played", kbps: 0, voice: false, media: value, voiceTested: false, tlsTested: false)
                             mediaEvidence = Measurement(result: result, excluded: "")

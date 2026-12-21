@@ -137,7 +137,7 @@ spawn_worker()
 	fi
 	# @file is read only when it is the first argument; what the engine says goes to the log
 	ZAPRET_IFACE=$IFACE ZAPRET_GATEWAY_MAC=$GATEWAY_MAC ZAPRET_GATEWAY6_MAC=$GATEWAY6_MAC ZAPRET_UTUN_UNIT=51 \
-		ZAPRET_PREVIOUS_PID=$1 ZAPRET_INBOUND=$inbound "$ENGINE" "@$CONF" 1>&2 &
+		ZAPRET_PREVIOUS_PID=$1 ZAPRET_INBOUND=$inbound "$ENGINE" "@$CONF" 7>&- 1>&2 &
 	NEXT_PID=$!
 }
 
@@ -159,8 +159,14 @@ start_engine()
 start_engine || exit 1
 
 # if this script is killed with -9, drop the pf rules anyway: without utunws they would cut the traffic off
+# Wait for EOF instead of spawning sleep five times a second. Workers never
+# inherit the write end, so an abrupt service exit wakes the guard immediately.
+fifo=/var/run/zapret-macos.guard.pipe
+rm -f "$fifo"
+mkfifo -m 600 "$fifo" || exit 1
 (
-	while kill -0 $$ 2>/dev/null; do sleep 0.2; done
+	exec 9>&-
+	IFS= read -r _ || :
 	read -r owner child < "$GUARD_OWNER" || exit 0
 	[ "$owner" = "$$" ] || exit 0
 	flush_pf
@@ -169,10 +175,12 @@ start_engine || exit 1
 		[ "$(ps -p "$child" -o command=)" = "$ENGINE @$CONF" ] && kill "$child" 2>/dev/null
 		rm -f "$GUARD_OWNER" /var/run/zapret-macos.nfqws-{waiting,game}
 	fi
-) 9>&- &
+) < "$fifo" &
 GUARD_PID=$!
-# not a job of this shell: its end is not reported to the log
+exec 7>"$fifo" || exit 1
+rm -f "$fifo"
 disown "$GUARD_PID"
+[ -n "$GUARD_PID" ] && kill -0 "$GUARD_PID" 2>/dev/null || exit 1
 
 if /sbin/pfctl -s info 2>/dev/null | grep -q '^Status: Disabled'; then
 	/sbin/pfctl -E 2>&1 | awk '/Token :/ { print $3 }' > "$TOKEN_FILE"
@@ -244,14 +252,22 @@ handoff()
 		kill -0 "$NEXT_PID" 2>/dev/null && [ "$i" -lt 250 ] || return 1
 		sleep 0.02
 	done
-	rm -f "$HANDOFF"
-	kill -0 "$NEXT_PID" 2>/dev/null || return 1
+	[ "$(cat "$HANDOFF")" = R ] && kill -0 "$NEXT_PID" 2>/dev/null || return 1
 	kill "$ENGINE_PID" 2>/dev/null
 	wait "$ENGINE_PID" 2>/dev/null
 	ENGINE_PID=$NEXT_PID
 	NEXT_PID=
 	echo "$$ $ENGINE_PID" > "$GUARD_OWNER"
-	kill -0 "$ENGINE_PID" 2>/dev/null
+	if [ "$ZAPRET_HANDOFF_V2" = 1 ]; then
+		i=0
+		while [ "$(cat "$HANDOFF")" != RA ]; do
+			i=$((i + 1))
+			kill -0 "$ENGINE_PID" 2>/dev/null && [ "$i" -le 200 ] || exit 1
+			sleep 0.02
+		done
+	fi
+	rm -f "$HANDOFF"
+	kill -0 "$ENGINE_PID" 2>/dev/null || exit 1
 }
 
 reload()
@@ -265,8 +281,11 @@ reload()
 		[ -n "$NEXT_PID" ] && kill "$NEXT_PID" 2>/dev/null
 		NEXT_PID=
 		rm -f "$HANDOFF"
-		echo "worker handoff failed" >&2
-		exit 1
+		echo "worker initialization failed; current worker retained" >&2
+		kill -0 "$ENGINE_PID" 2>/dev/null || exit 1
+		touch "$RT/handoff.failed"
+		touch /var/run/zapret-macos.nfqws-ready
+		return
 	fi
 	kill "$ENGINE_PID" 2>/dev/null
 	wait "$ENGINE_PID" 2>/dev/null
@@ -289,7 +308,7 @@ renet()
 	if [ "$ZAPRET_NO_V6" != 1 ] && [ "$CONF" = "$RT/nfqws.conf" ]; then profile_remember; fi
 	touch /var/run/zapret-macos.nfqws-waiting
 	until detect_net; do
-		sleep 2 9>&- &
+		sleep 2 7>&- 9>&- &
 		wait $!
 	done
 	rm -f /var/run/zapret-macos.nfqws-waiting
@@ -305,7 +324,7 @@ while true; do
 	elif [ $RELOAD = 1 ]; then RELOAD=0; reload; fi
 	kill -0 "$ENGINE_PID" 2>/dev/null || exit 1
 	# in the background: a signal interrupts wait, not sleep
-	sleep 2 9>&- &
+	sleep 2 7>&- 9>&- &
 	wait $!
 	# A different router can have the same default address on the same Wi-Fi interface.
 	net_ticks=$((net_ticks + 1))

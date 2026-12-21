@@ -1,6 +1,26 @@
 import Foundation
 import Network
 
+enum StallHint {
+    case decoding, network, videoPath, emptyBuffer, unclear
+
+    static func classify(online: Bool, endpoint: String, decoding: Bool = false, empty: Bool = false) -> Self {
+        if decoding { return .decoding }
+        if !endpoint.hasPrefix("HTTP 204 ") { return online ? .videoPath : .network }
+        return empty ? .emptyBuffer : .unclear
+    }
+
+    var label: String {
+        switch self {
+        case .decoding: L("Возможен сбой декодирования видео")
+        case .network: L("Обе сетевые проверки не прошли")
+        case .videoPath: L("Не прошла проверка Googlevideo")
+        case .emptyBuffer: L("Буфер видео опустел")
+        case .unclear: L("Причина паузы не определена")
+        }
+    }
+}
+
 enum PageOutcome: Equatable {
     case available, short, limited, failed
     static func classify(_ code: Int, bytes: Int) -> Self {
@@ -68,17 +88,21 @@ extension AppModel {
         return nil
     }
 
-    func inspectStall() {
+    func inspectStall(decoding: Bool = false, empty: Bool = false) {
         guard !demo, Snapshot.folder == nil, !asleep, status.running, !status.vpn, Date().timeIntervalSince(lastStallProbe) >= 30 else { return }
         lastStallProbe = Date()
+        let strategy = status.strategy
+        let recent = lastStallProbe.timeIntervalSince(lastStrategyChange) < 30
         let revision = networkRevision
         let generation = videoGeneration
         Task {
             async let internet = Health.internetReady()
             async let video = Health.videoEndpoint()
             let (online, endpoint) = await (internet, video)
-            guard revision == networkRevision, generation == videoGeneration, !asleep else { return }
-            PlaybackLog.write("Googlevideo 204 · \(endpoint) · Apple HTTP · \(online ? "OK" : "fail")")
+            guard revision == networkRevision, generation == videoGeneration, strategy == status.strategy, !asleep, status.running, !status.vpn else { return }
+            let hint = StallHint.classify(online: online, endpoint: endpoint, decoding: decoding, empty: empty)
+            let context = recent ? " · " + L("Стратегия менялась за последние 30 с") : ""
+            PlaybackLog.write(hint.label + context + " · Googlevideo 204 · \(endpoint) · Apple HTTP · \(online ? "OK" : "fail")")
         }
     }
 

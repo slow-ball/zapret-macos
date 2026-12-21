@@ -1,6 +1,12 @@
 # English for the app: Russian source string → English. build/l10n.py turns it into en.lproj.
 # Keys are what the compiler extracts (swiftc -emit-localized-strings): %@ for text, %lld for numbers.
 EN = {
+"Возможен сбой декодирования видео": "Possible video decoding issue",
+"Обе сетевые проверки не прошли": "Both network checks failed",
+"Не прошла проверка Googlevideo": "Googlevideo check failed",
+"Буфер видео опустел": "Video buffer ran out",
+"Причина паузы не определена": "Cause of pause unknown",
+"Стратегия менялась за последние 30 с": "Strategy changed in the last 30 seconds",
 "При подборе zapret добавит домен в «Мои сайты» и проверит стратегии для него.": "Strategy selection adds the domain to My Sites and tests strategies for it.",
 "Введите домен или ссылку без логина и номера порта.": "Enter a domain or link without credentials or a port number.",
 "Проверим главную страницу по HTTPS. Списки сайтов и стратегия останутся без изменений.": "Check the homepage over HTTPS without changing your site lists or strategy.",

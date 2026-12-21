@@ -54,7 +54,7 @@ cmd_start()
 		nfqws_install >/dev/null && { nfqws_dry_run "$candidate"; r=$?; }
 	fi
 	[ $r = 0 ] || { rm -f "$candidate"; die "nfqws не принимает стратегию «%s»" "$name"; }
-	if [ -n "$was" ] && [ "$was" != "$name" ] && [ -s "$RT/nfqws.conf" ] && running; then
+	if [ -n "$was" ] && [ -s "$RT/nfqws.conf" ] && running; then
 		backup=$(mktemp "$RT/.previous.XXXXXX") && cp -p "$RT/nfqws.conf" "$backup" || { rm -f "$candidate" "$backup"; return 1; }
 	fi
 	chmod 644 "$candidate" && mv -f "$candidate" "$RT/nfqws.conf" || { rm -f "$candidate" "$backup"; return 1; }
@@ -65,6 +65,11 @@ cmd_start()
 	local started=1
 	if nfqws_reload; then
 		started=0
+	elif [ "$?" = 2 ] && [ -n "$backup" ] && running; then
+		mv -f "$backup" "$RT/nfqws.conf" && printf '%s\n' "$was" > "$CURRENT" || return 1
+		log "strategy initialization rejected; kept active worker"
+		bad "zapret не запустился. Подробности — в диагностике."
+		return 1
 	else
 		nfqws_stop
 		nfqws_launch && running && started=0

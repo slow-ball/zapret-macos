@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/event.h>
 #include <sys/kern_control.h>
 #include <sys/socket.h>
 #include <sys/sys_domain.h>
@@ -72,7 +73,8 @@ int macos_utun_owner(void)
 	int fd = macos_utun_open(name, sizeof(name));
 	if (fd < 0 || strcmp(name, "utun50") || dup2(fd, 9) < 0) return 1;
 	if (fd != 9) close(fd);
-	if (fcntl(9, F_SETFD, 0) || setenv("ZAPRET_SHARED_UTUN", "1", 1)) return 1;
+	if (fcntl(9, F_SETFD, 0) || setenv("ZAPRET_SHARED_UTUN", "1", 1) ||
+	    setenv("ZAPRET_HANDOFF_V2", "1", 1)) return 1;
 	execl("/bin/bash", "bash", "/opt/zapret-macos/nfqws/run.sh", (char *)NULL);
 	return 1;
 }
@@ -87,12 +89,35 @@ int macos_utun_ready(void)
 	long pid = strtol(prior, &end, 10);
 	if (*end || pid <= 1 || pid > 999999 || !getenv("ZAPRET_SHARED_UTUN")) return -1;
 	pid_t parent = getppid();
-	if (parent <= 1 || write(8, "R", 1) != 1) return -1;
-	close(8);
-	for (int i = 0; i < 5000 && getppid() == parent; ++i) {
-		if (kill((pid_t)pid, 0) == -1 && errno == ESRCH) return 0;
-		usleep(2000);
+	if (parent <= 1) return -1;
+
+	// Subscribe before telling the supervisor to stop the previous reader.
+	// Older kernels may deny the subscription after the privilege drop.
+	int queue = kqueue();
+	struct kevent ev;
+	EV_SET(&ev, (uintptr_t)pid, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, NULL);
+	if (queue >= 0 && kevent(queue, &ev, 1, NULL, 0, NULL) < 0) {
+		close(queue);
+		queue = -1;
 	}
-	return -1;
+	if (write(8, "R", 1) != 1) {
+		if (queue >= 0) close(queue);
+		return -1;
+	}
+	int ready = 0;
+	if (queue >= 0) {
+		struct timespec timeout = { 8, 0 };
+		ready = kevent(queue, NULL, 0, &ev, 1, &timeout) == 1 &&
+		        !(ev.flags & EV_ERROR) && (ev.fflags & NOTE_EXIT);
+		close(queue);
+	} else {
+		for (int i = 0; i < 4000 && getppid() == parent; ++i) {
+			if (kill((pid_t)pid, 0) == -1 && errno == ESRCH) { ready = 1; break; }
+			usleep(2000);
+		}
+	}
+	ready = ready && getppid() == parent && write(8, "A", 1) == 1;
+	close(8);
+	return ready ? 0 : -1;
 }
 #endif

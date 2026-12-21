@@ -879,6 +879,32 @@ engine_exit_fixture() (
 )
 check "движок: три аварии, сетевой сбой и штатное завершение" engine_exit_fixture
 
+guard_fixture() (
+	local dir="$TMP/guard"
+	mkdir "$dir" || return 1
+	{
+		cat <<'SH'
+GUARD_OWNER="$1/owner"
+echo "$$ 0" > "$GUARD_OWNER"
+flush_pf() { :; }
+restore_keepinit() { :; }
+SH
+		sed -n '/^fifo=\/var\/run/,/^\[ -n "\$GUARD_PID" \]/p' "$ROOT/src/nfqws/run.sh" |
+			sed 's|/var/run/|$1/|g;s|kill "$child"|false|g'
+		cat <<'SH'
+[ -n "$GUARD_PID" ] && [ -f "$GUARD_OWNER" ] || exit 1
+exec 7>&-
+for i in {1..100}; do
+	[ -f "$GUARD_OWNER" ] || exit 0
+	sleep 0.02
+done
+exit 1
+SH
+	} > "$dir/test"
+	/bin/bash "$dir/test" "$dir"
+)
+check "служба: освобождение ресурсов при закрытии канала" guard_fixture
+
 rollback_fixture() (
 	. "$ROOT/src/lib/start.sh"
 	RT="$TMP/rollback"
@@ -897,6 +923,8 @@ rollback_fixture() (
 	(cmd_start broken) >/dev/null 2>&1 && return 1
 	[ ! -f "$RT/attempts" ] && grep -qx original "$RT/nfqws.conf" || return 1
 	reject=no
+	(nfqws_reload() { return 2; }; nfqws_stop() { touch "$RT/stopped"; }; cmd_start broken) >/dev/null 2>&1 && return 1
+	[ ! -e "$RT/stopped" ] && [ ! -e "$RT/attempts" ] && [ "$(current)" = manual ] && grep -qx original "$RT/nfqws.conf" || return 1
 	cmd_start broken >/dev/null 2>&1 && return 1
 	[ "$(current)" = manual ] && grep -qx original "$RT/nfqws.conf" && grep -qx 'rollback manual' "$RT/events" &&
 		[ "$(cat "$RT/attempts")" = "$(printf 'new\noriginal')" ]
@@ -908,12 +936,15 @@ stage_fixture() (
 	mkdir -p "$RT" "$TMP/release/src"
 	VERSION=1.0.6
 	echo 1.0.7 > "$TMP/release/src/VERSION"
-	printf 'APPTAG=utunws-9\nAPPSHA256=%s\n' "$(printf zip | shasum -a 256 | cut -d' ' -f1)" > "$TMP/release/src/zapret.sh"
+	/usr/bin/zip -jq "$TMP/app.zip" "$TMP/release/src/VERSION" || return 1
+	printf 'APPTAG=utunws-9\nAPPSHA256=%s\n' "$(shasum -a 256 "$TMP/app.zip" | cut -d' ' -f1)" > "$TMP/release/src/zapret.sh"
 	need_root() { :; }; autoupdate_on() { :; }; update_window_open() { [ "$active" = yes ]; }
 	verify_release() { [ "$(cat "$2")" = signed ]; }
 	curl() {
 		case "$5" in
-			*/app.zip) printf zip > "$5" ;;
+			*/app.zip)
+				if [ "$failure" = interrupted ]; then printf partial > "$5"; return 18; fi
+				cp "$TMP/app.zip" "$5" ;;
 			*.sig) echo signed > "$5" ;;
 			*.tar.gz) tar -czf "$5" -C "$TMP" release ;;
 			*) return 1 ;;
@@ -924,6 +955,14 @@ stage_fixture() (
 	cmd_update --stage 1.0.7 >/dev/null && return 1
 	active=yes
 	cmd_update --stage 1.0.7 >/dev/null && [ ! -e "$RT/applied" ] && [ -f "$RT/pending-release/version" ] || return 1
+	failure=interrupted
+	cmd_update --stage 1.0.7 >/dev/null 2>&1 && return 1
+	cmp "$TMP/app.zip" "$RT/pending-release/app.zip" || return 1
+	failure=
+	(df() { echo "disk 100 99 1"; }; cmd_update --apply) >/dev/null 2>&1 && return 1
+	[ ! -e "$RT/applied" ] && [ -f "$RT/pending-release/version" ] || return 1
+	printf invalid > "$TMP/invalid.zip"
+	release_zip "$(shasum -a 256 "$TMP/invalid.zip" | cut -d' ' -f1)" "$TMP/invalid.zip" && return 1
 	active=no
 	cmd_update --apply >/dev/null && return 1
 	active=yes

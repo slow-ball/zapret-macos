@@ -95,6 +95,12 @@ struct AppTests {
 
     @MainActor
     static func reliability() async {
+        let ok = "HTTP 204 · 45 ms"
+        check("both failed", StallHint.classify(online: false, endpoint: "timeout") == .network)
+        check("video path", StallHint.classify(online: true, endpoint: "DNS") == .videoPath)
+        check("no false attribution", StallHint.classify(online: false, endpoint: ok) == .unclear)
+        check("empty buffer", StallHint.classify(online: true, endpoint: ok, empty: true) == .emptyBuffer)
+        check("decode", StallHint.classify(online: true, endpoint: ok, decoding: true) == .decoding)
         check("search by two terms", SettingsPage.matches("CHROME паузы", "Отмечать паузы в Chrome"))
         check("search by alias", SettingsPage.matches("хром", "Паузы в Chrome"))
         check("search excludes unrelated", !SettingsPage.matches("DNS", "Сеть VPN"))

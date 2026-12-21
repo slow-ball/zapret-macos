@@ -31,7 +31,10 @@ enum VideoProbe {
         })();
         """
 
-    static func sample(extended: Bool = false, onState: (@MainActor (String) -> Void)? = nil, cancelled: @Sendable () -> Bool = { false }) async -> String {
+    static func sample(
+        extended: Bool = false, onMetrics: (@MainActor (Bool, Bool) -> Void)? = nil, onState: (@MainActor (String) -> Void)? = nil,
+        cancelled: @Sendable () -> Bool = { false }
+    ) async -> String {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.mediaTypesRequiringUserActionForPlayback = .audio
@@ -81,7 +84,7 @@ enum VideoProbe {
                 const last = resources.at(-1);
                 const state = v.error ? "failed" : v.currentTime > 2 && frames > 15 && v.readyState >= 3
                     ? "played" : v.currentTime > 0 || v.buffered.length ? "stalled" : "unknown";
-                return {state, time:v.currentTime, buffer, height:v.videoHeight, dropped:quality?.droppedVideoFrames || 0,
+                return {state, frames, time:v.currentTime, buffer, height:v.videoHeight, dropped:quality?.droppedVideoFrames || 0,
                     ready:v.readyState, playing:!v.paused && !v.seeking && !v.ended,
                     ...v.zapretCounters, network:v.networkState, requests:resources.length,
                     gap:last ? Math.round((performance.now()-last.responseEnd)/1000) : -1,
@@ -92,6 +95,7 @@ enum VideoProbe {
         let label = extended ? L("Длительный тест") : L("Проверка видео")
         let prefix = label + " · " + String(UUID().uuidString.prefix(5)) + " · "
         var tracker = PlaybackTracker()
+        var samples: [(time: Double, frames: Int, drops: Int)] = []
         var bufferTrend = BufferTrend()
         var detail = ""
         var result = "unknown"
@@ -138,6 +142,15 @@ enum VideoProbe {
                     String(format: " · t=%.1fs buffer=%.1fs", time, buffer)
                     + " · \(info["height"] as? Int ?? 0)p · \(transport) · dropped=\(info["dropped"] as? Int ?? 0) ready=\(info["ready"] as? Int ?? 0)"
                 if extended {
+                    let frames = info["frames"] as? Int ?? 0
+                    let drops = info["dropped"] as? Int ?? 0
+                    samples.removeAll { elapsed - $0.time > 5 || frames < $0.frames || drops < $0.drops }
+                    samples.append((elapsed, frames, drops))
+                    let lag =
+                        samples.first.map {
+                            frames - $0.frames >= 25 && Double(drops - $0.drops) > 0.1 * Double(frames - $0.frames)
+                        } ?? false
+                    onMetrics?(info["error"] as? Int == 3 || (buffer >= 4 && lag), buffer < 0.25)
                     let keys = ["network", "waiting", "stalled", "abort", "loadstart", "requests", "gap"]
                     detail += " · " + keys.map { "\($0)=\(info[$0] as? Int ?? -1)" }.joined(separator: " ")
                 }

@@ -44,6 +44,24 @@ release_download()
 	wait "$pid"
 }
 
+release_space()
+{
+	local path free
+	for path in /tmp "$RT" "$PROJECT" /Applications; do
+		[ -d "$path" ] || continue
+		free=$(LC_ALL=C df -Pk "$path" | awk 'END {print $4}')
+		if ! [[ $free =~ ^[0-9]+$ ]] || [ "$free" -lt 131072 ]; then
+			bad "Для обновления нужно 128 МБ свободного места."
+			return 1
+		fi
+	done
+}
+
+release_zip()
+{
+	echo "$1  $2" | shasum -a 256 -c --status && /usr/bin/unzip -tq "$2" >/dev/null 2>&1
+}
+
 # installs the latest release; --to: the previous version (going back) or this one again (the files
 # of /opt/zapret-macos differ from the release, see the integrity check of the app). no password is
 # asked (sudoers): whoever runs it gets only a signed release, and no older one than the previous.
@@ -101,13 +119,14 @@ cmd_update()
 	elif [ $back = 1 ]; then say "Возвращаю %s → %s" "$VERSION" "${B}$rv${N}"
 	else say "Обновляю %s → %s" "$VERSION" "${B}$rv${N}"; fi
 	# in /tmp: root's own temporary folder is closed to the user, who copies the files into the project
-	tmp=$(mktemp -d /tmp/zapret-update.XXXXXX)
+	release_space || return 1
+	tmp=$(mktemp -d /tmp/zapret-update.XXXXXX) || return 1
 	if [ -n "$ZAPRET_UPDATE_REF" ]; then
 		curl -fsSL -o "$tmp/u.tar.gz" "https://github.com/$REPO/archive/$ZAPRET_UPDATE_REF.tar.gz" || { rm -rf "$tmp"; die "Не удалось скачать %s" "$rv"; }
 	else
 		ref="https://github.com/$REPO/releases/download/v$rv/zapret-macos-$rv.tar.gz"
 		if [ "$1" = --apply ]; then
-			cp "$cache/u.tar.gz" "$cache/u.tar.gz.sig" "$tmp/" || { rm -rf "$tmp" "$cache"; return 1; }
+			cp "$cache/u.tar.gz" "$cache/u.tar.gz.sig" "$tmp/" || { rm -rf "$tmp"; return 1; }
 		elif ! release_download "$1" -fsSL -m 90 -o "$tmp/u.tar.gz" "$ref" || ! release_download "$1" -fsSL -m 20 -o "$tmp/u.tar.gz.sig" "$ref.sig"; then
 			rm -rf "$tmp"; die "Не удалось скачать %s" "$rv"
 		fi
@@ -118,7 +137,7 @@ cmd_update()
 			die "Подпись обновления %s не совпала — обновление отменено" "$rv"
 		fi
 	fi
-	mkdir "$tmp/x"
+	mkdir "$tmp/x" || { rm -rf "$tmp"; return 1; }
 	tar -xzf "$tmp/u.tar.gz" -C "$tmp/x" || { rm -rf "$tmp"; die "Не удалось распаковать"; }
 	src=$(find "$tmp/x" -mindepth 1 -maxdepth 1 -type d | head -1)
 	[ "$(cat "$src/src/VERSION" 2>/dev/null)" = "$rv" ] || { rm -rf "$tmp"; die "В загрузке не та версия"; }
@@ -130,7 +149,7 @@ cmd_update()
 			stage=$(mktemp -d "$RT/.stage.XXXXXX") || { rm -rf "$tmp"; return 1; }
 			if autoupdate_on && update_window_open &&
 				release_download "$1" -fsSL -m 120 -o "$stage/app.zip" "https://github.com/$REPO/releases/download/$tag/zapret-app.zip" &&
-				echo "$digest  $stage/app.zip" | shasum -a 256 -c --status &&
+				release_zip "$digest" "$stage/app.zip" &&
 				mv "$tmp/u.tar.gz" "$tmp/u.tar.gz.sig" "$stage/" && echo "$rv" > "$stage/version" &&
 				chmod -R go+rX "$stage" && autoupdate_on && update_window_open &&
 				rm -rf "$cache" && mv "$stage" "$cache"; then
@@ -140,13 +159,14 @@ cmd_update()
 			rm -rf "$stage" "$tmp"
 			return 1
 		fi
-		echo "$digest  $cache/app.zip" | shasum -a 256 -c --status || { rm -rf "$tmp" "$cache"; return 1; }
+		release_zip "$digest" "$cache/app.zip" || { rm -rf "$tmp" "$cache"; return 1; }
 	fi
 	if { [ "$1" = --auto ] || [ "$1" = --apply ]; } && ! { autoupdate_on && update_window_open; }; then
 		rm -rf "$tmp"
 		return 1
 	fi
-	chmod -R go+rX "$tmp"
+	release_space || { rm -rf "$tmp"; return 1; }
+	chmod -R go+rX "$tmp" || { rm -rf "$tmp"; return 1; }
 	if [ -d "$PROJECT/.git" ]; then
 		as_user git -C "$PROJECT" pull --ff-only || die "git pull не удался"
 	else
