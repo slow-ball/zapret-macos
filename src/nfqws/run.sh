@@ -20,6 +20,7 @@ ENGINE_PID=
 NEXT_PID=
 HANDOFF=/var/run/zapret-macos.handoff
 GUARD_PID=
+STATS=/var/run/zapret-macos.worker
 GUARD_OWNER=/var/run/zapret-macos.guard
 
 flush_pf()
@@ -45,18 +46,31 @@ restore_keepinit()
 	rm -f "$KEEPINIT_FILE"
 }
 
+# Bound shutdown even if a worker stops handling signals.
+stop_worker()
+{
+	local pid=$1 i=0
+	[ -n "$pid" ] && kill "$pid" 2>/dev/null || return 0
+	while kill -0 "$pid" 2>/dev/null; do
+		if [ "$i" -ge 50 ]; then kill -KILL "$pid" 2>/dev/null; break; fi
+		sleep 0.02 7>&- 9>&-
+		i=$((i + 1))
+	done
+	wait "$pid" 2>/dev/null || :
+}
+
 # shellcheck disable=SC2317,SC2329  # called by trap
 cleanup()
 {
 	trap - EXIT INT TERM HUP
-	[ -n "$NEXT_PID" ] && kill "$NEXT_PID" 2>/dev/null
+	stop_worker "$NEXT_PID"
 	rm -f "$HANDOFF"
 	flush_pf
 	rm -f /var/run/zapret-macos.nfqws-game /var/run/zapret-macos.nfqws-waiting
 	[ -n "$GUARD_PID" ] && kill "$GUARD_PID" 2>/dev/null
-	rm -f "$GUARD_OWNER"
+	rm -f "$GUARD_OWNER" "$STATS"
 	restore_keepinit
-	[ -n "$ENGINE_PID" ] && kill "$ENGINE_PID" 2>/dev/null && wait "$ENGINE_PID" 2>/dev/null
+	stop_worker "$ENGINE_PID"
 }
 
 # Only unexpected service exits count. A clean exit stops launchd KeepAlive.
@@ -104,10 +118,23 @@ route_get() { /sbin/route -n get "$@" default 2>/dev/null; }
 
 # the physical interface, its gateway and the gateway's MAC: utunws sends packets past the system
 # straight to it. fails without a default route or with a gateway that has no MAC (a VPN tunnel)
+read_route()
+{
+	local key value _
+	route_iface="" route_gateway=""
+	while read -r key value _; do
+		case "$key" in
+			interface:) route_iface=$value ;;
+			gateway:) route_gateway=$value ;;
+		esac
+	done <<< "$1"
+}
+
 detect_net()
 {
-	IFACE=$(route_get | awk '/interface:/{print $2; exit}')
-	GATEWAY=$(route_get | awk '/gateway:/{print $2; exit}')
+	read_route "$(route_get)"
+	IFACE=$route_iface
+	GATEWAY=$route_gateway
 	[ -n "$IFACE" ] && [ -n "$GATEWAY" ] || return 1
 	/sbin/ping -c 1 -t 1 "$GATEWAY" >/dev/null 2>&1
 	GATEWAY_MAC=$(/usr/sbin/arp -n "$GATEWAY" | awk '/ at /{print $4; exit}')
@@ -137,7 +164,7 @@ spawn_worker()
 	fi
 	# @file is read only when it is the first argument; what the engine says goes to the log
 	ZAPRET_IFACE=$IFACE ZAPRET_GATEWAY_MAC=$GATEWAY_MAC ZAPRET_GATEWAY6_MAC=$GATEWAY6_MAC ZAPRET_UTUN_UNIT=51 \
-		ZAPRET_PREVIOUS_PID=$1 ZAPRET_INBOUND=$inbound "$ENGINE" "@$CONF" 7>&- 1>&2 &
+		ZAPRET_STATS_FD6=1 ZAPRET_PREVIOUS_PID=$1 ZAPRET_INBOUND=$inbound "$ENGINE" "@$CONF" 6<>"$STATS" 7>&- 1>&2 &
 	NEXT_PID=$!
 }
 
@@ -253,8 +280,7 @@ handoff()
 		sleep 0.02
 	done
 	[ "$(cat "$HANDOFF")" = R ] && kill -0 "$NEXT_PID" 2>/dev/null || return 1
-	kill "$ENGINE_PID" 2>/dev/null
-	wait "$ENGINE_PID" 2>/dev/null
+	stop_worker "$ENGINE_PID"
 	ENGINE_PID=$NEXT_PID
 	NEXT_PID=
 	echo "$$ $ENGINE_PID" > "$GUARD_OWNER"
@@ -278,7 +304,7 @@ reload()
 			touch /var/run/zapret-macos.nfqws-ready
 			return
 		fi
-		[ -n "$NEXT_PID" ] && kill "$NEXT_PID" 2>/dev/null
+		stop_worker "$NEXT_PID"
 		NEXT_PID=
 		rm -f "$HANDOFF"
 		echo "worker initialization failed; current worker retained" >&2
@@ -287,8 +313,7 @@ reload()
 		touch /var/run/zapret-macos.nfqws-ready
 		return
 	fi
-	kill "$ENGINE_PID" 2>/dev/null
-	wait "$ENGINE_PID" 2>/dev/null
+	stop_worker "$ENGINE_PID"
 	start_engine || exit 1
 	[ $V6 = 1 ] && /sbin/ifconfig utun50 inet6 fd00:7a70::1 fd00:7a70::2 prefixlen 128 2>/dev/null
 	# the rules name utun50, which is a new interface now
@@ -303,8 +328,7 @@ renet()
 {
 	rm -f /var/run/zapret-macos.nfqws-ready
 	/sbin/pfctl -a "$ANCHOR" -F all >/dev/null 2>&1
-	kill "$ENGINE_PID" 2>/dev/null
-	wait "$ENGINE_PID" 2>/dev/null
+	stop_worker "$ENGINE_PID"
 	if [ "$ZAPRET_NO_V6" != 1 ] && [ "$CONF" = "$RT/nfqws.conf" ]; then profile_remember; fi
 	touch /var/run/zapret-macos.nfqws-waiting
 	until detect_net; do
@@ -318,7 +342,54 @@ renet()
 	echo "$(date '+%F %T') сеть сменилась: $IFACE, шлюз $GATEWAY" >&2
 }
 
+# The capture descriptor can only be opened before dropping privileges.
+# Warm a replacement, preserving the old reader if the new capture fails.
+recover_capture()
+{
+	local pid status _
+	[ "$ZAPRET_SHARED_UTUN" = 1 ] && [ -s "$STATS" ] && [ "$SECONDS" -ge "$capture_next" ] || return 0
+	read -r pid status _ < "$STATS" || return 0
+	[ "$pid" = "$ENGINE_PID" ] && [ "$status" = -1 ] || return 0
+	capture_next=$((SECONDS + capture_delay))
+	if ZAPRET_REQUIRE_CAPTURE=1 handoff; then
+		echo "capture restored" >&2
+		capture_delay=10
+	else
+		stop_worker "$NEXT_PID"
+		NEXT_PID=
+		rm -f "$HANDOFF"
+		[ "$capture_delay" -ge 120 ] || capture_delay=$((capture_delay * 2))
+		[ "$capture_delay" -le 120 ] || capture_delay=120
+	fi
+}
+
+route_changed()
+{
+	read_route "$1"
+	[ "$route_iface" != "$IFACE" ] || [ "$route_gateway" != "$GATEWAY" ]
+}
+
+# Optional local soak test. No network identifiers, packet data or history.
+sample_worker()
+{
+	local now rss cpu pid capture retries failures until_epoch
+	[ "$SECONDS" -ge "$sample_next" ] || return 0
+	sample_next=$((SECONDS + 600))
+	[ -s "$RT/measure-until" ] && [ -s "$STATS" ] || return 0
+	now=$(date +%s)
+	read -r until_epoch < "$RT/measure-until" || return 0
+	[[ $until_epoch =~ ^[0-9]+$ ]] && [ "$now" -lt "$until_epoch" ] || return 0
+	read -r pid capture retries failures < "$STATS" || return 0
+	[ "$pid" = "$ENGINE_PID" ] || return 0
+	read -r rss cpu <<< "$(LC_ALL=C ps -p "$ENGINE_PID" -o rss=,%cpu=)"
+	[[ $rss =~ ^[0-9]+$ && $cpu =~ ^[0-9.]+$ && $capture =~ ^-?[01]$ && $retries =~ ^[0-9]+$ && $failures =~ ^[0-9]+$ ]] || return 0
+	echo "$now $pid $rss $cpu $capture $retries $failures" >> "$RT/worker-samples"
+}
+
+sample_next=0
 net_ticks=0
+capture_next=0
+capture_delay=10
 while true; do
 	if [ $RENET = 1 ]; then RENET=0; RELOAD=0; renet
 	elif [ $RELOAD = 1 ]; then RELOAD=0; reload; fi
@@ -328,9 +399,13 @@ while true; do
 	wait $!
 	# A different router can have the same default address on the same Wi-Fi interface.
 	net_ticks=$((net_ticks + 1))
-	net=$(route_get)
-	if [ "$(awk '/interface:/{print $2; exit}' <<< "$net")" != "$IFACE" ] ||
-		[ "$(awk '/gateway:/{print $2; exit}' <<< "$net")" != "$GATEWAY" ]; then
+	[ "$RENET" = 0 ] && [ "$RELOAD" = 0 ] || continue
+	if route_changed "$(route_get)"; then
+		# Ignore one incomplete routing snapshot during a Wi-Fi transition.
+		if [ -z "$route_iface" ] || [ -z "$route_gateway" ]; then
+			sleep 0.25 7>&- 9>&-
+			route_changed "$(route_get)" || continue
+		fi
 		renet
 	elif [ "$net_ticks" -ge 5 ]; then
 		net_ticks=0
@@ -338,4 +413,6 @@ while true; do
 		case "$mac" in *:*:*:*:*:*) [ "$mac" = "$GATEWAY_MAC" ] || { renet; continue; } ;; esac
 		if [ "$(route_get -inet6 | awk '/gateway:/{print $2; exit}')" != "$GATEWAY6" ]; then renet; fi
 	fi
+	recover_capture
+	sample_worker
 done

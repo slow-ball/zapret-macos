@@ -492,6 +492,11 @@ static int utun_main(void)
 	{
 		char why[320] = "";
 		inbound = macrecv_open(physical_iface, why, sizeof(why));
+		if (inbound < 0 && getenv("ZAPRET_REQUIRE_CAPTURE")) {
+			DLOG_ERR("capture recovery deferred: %s\n", why);
+			close(fd);
+			return 1;
+		}
 		if (inbound < 0)
 			DLOG_ERR("incoming packets of %s are not available (%s), auto hostlist sees only outgoing ones\n", physical_iface ? physical_iface : "?", why);
 		else
@@ -526,10 +531,11 @@ static int utun_main(void)
 	}
 
 	bool pending_capture = false;
-	unsigned int pressure = 0;
+	bool pressure = false;
 	flow_utun = fd;
 	strlcpy(flow_utun_name, ifname, sizeof(flow_utun_name));
 	if (!start_flow_rules() || macos_utun_ready() < 0) { close(fd); macrecv_close(); return 1; }
+	macsend_status(inbound >= 0 ? 1 : (want_inbound && !strcmp(want_inbound, "1") ? -1 : 0));
 	pre_desync();
 	for (;;)
 	{
@@ -572,6 +578,7 @@ static int utun_main(void)
 					DLOG_ERR("incoming packets stopped, auto hostlist sees only outgoing ones\n");
 					macrecv_close();
 					inbound = -1;
+					macsend_status(-1);
 				}
 			}
 			if (!FD_ISSET(fd, &fdset)) continue;
@@ -609,16 +616,17 @@ static int utun_main(void)
 				if (!rawsend((const struct sockaddr *)&dst, mark, physical_iface, packet, len))
 				{
 					// Do not tear down every connection on one full transmit queue.
-					if ((errno == ENOBUFS || errno == EAGAIN) && ++pressure <= 8)
+					if (errno == ENOBUFS || errno == EAGAIN)
 					{
-						if (pressure == 1) DLOG_ERR("BPF: transmit queue full\n");
+						if (!pressure) DLOG_ERR("BPF: transmit queue full\n");
+						pressure = true;
 						break;
 					}
 					DLOG_PERROR("BPF reinject");
 					close(fd);
 					return 1;
 				}
-				pressure = 0;
+				pressure = false;
 				break;
 			}
 			default:

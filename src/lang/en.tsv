@@ -349,3 +349,12 @@ vpn: keep или auto	vpn: keep or auto
 Не удалось применить пакет %s	Could not apply pack %s
 Для обновления нужно 128 МБ свободного места.	The update requires 128 MB of free space.
 Повторные запуски приостановлены. Включите zapret или верните предыдущий пакет.	Automatic restarts paused. Start zapret or restore the previous pack.
+Не удалось проверить компоненты движка	Could not verify engine components
+Не удалось установить компоненты движка	Could not install engine components
+Входящие пакеты · наблюдение работает	Incoming packets · monitoring active
+Входящие пакеты · наблюдение недоступно	Incoming packets · monitoring unavailable
+Отправка · повторов %s, ошибок %s	Transmission · %s retries, %s failures
+Процесс · %s, память %s МБ	Worker · %s, memory %s MB
+  Запусков службы за 10 минут · %s	  Service starts in 10 minutes · %s
+Стратегии · %s	Strategies · %s
+%sСостояние движка%s	%sEngine status%s

@@ -19,6 +19,25 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#include "tx_policy.h"
+static struct tx_stats stats;
+static int capture_state;
+static bool reporting;
+
+// Descriptor 6 is supplied by the supervisor. Only publish after handoff.
+void macsend_status(int capture)
+{
+	int saved = errno;
+	capture_state = capture;
+	reporting = getenv("ZAPRET_STATS_FD6") != NULL;
+	if (reporting) {
+		char row[128] = {0};
+		snprintf(row, sizeof(row), "%d %d %llu %llu\n", getpid(), capture, stats.retries, stats.failures);
+		(void)pwrite(6, row, sizeof(row), 0);
+	}
+	errno = saved;
+}
+
 static int bpf_fd = -1;
 static uint8_t source_mac[ETHER_ADDR_LEN];
 static uint8_t gateway4_mac[ETHER_ADDR_LEN];
@@ -140,10 +159,15 @@ bool macsend_packet(sa_family_t family, const void *packet, size_t length)
 		ip4_fix_checksum(ip);
 	}
 	size_t frame_length = ETHER_HDR_LEN + length;
-	ssize_t written;
-	do { written = write(bpf_fd, frame, frame_length); } while (written < 0 && errno == EINTR);
-	if (written >= 0 && (size_t)written != frame_length) errno = EIO;
-	return written == (ssize_t)frame_length;
+	unsigned long long before = stats.retries;
+	bool ok = tx_frame(&stats, bpf_fd, frame, frame_length, write, usleep);
+	// Rate-limit updates under sustained pressure. Flush exact counts on recovery.
+	static bool dirty;
+	bool publish = before != stats.retries || (ok && dirty) || (!ok && (stats.failures % 256 == 1));
+	dirty = !ok;
+	if (reporting && publish)
+		macsend_status(capture_state);
+	return ok;
 }
 
 #endif

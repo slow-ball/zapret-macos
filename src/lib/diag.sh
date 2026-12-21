@@ -81,6 +81,30 @@ upload_ok()
 	[ "$code" = 200 ]
 }
 
+engine_diag()
+{
+	local owner pid worker state retries failures uptime rss stamp
+	stamp=$(pack_stamp)
+	[ -n "$stamp" ] || stamp=$(cat "$RT/nfqws/windows-version" 2>/dev/null)
+	[ -z "$stamp" ] || ok "Стратегии · %s" "$stamp"
+	[ -s /var/run/zapret-macos.guard ] || return 0
+	read -r owner pid < /var/run/zapret-macos.guard || return 0
+	[[ $owner =~ ^[0-9]+$ && $pid =~ ^[0-9]+$ ]] || return 0
+	read -r uptime rss <<< "$(ps -p "$pid" -o etime=,rss= 2>/dev/null)"
+	[[ $rss =~ ^[0-9]+$ ]] || return 0
+	ok "Процесс · %s, память %s МБ" "$uptime" "$((rss / 1024))"
+	say "  Запусков службы за 10 минут · %s" "$(engine_starts)"
+	[ -s /var/run/zapret-macos.worker ] || return 0
+	read -r worker state retries failures < /var/run/zapret-macos.worker || return 0
+	[ "$worker" = "$pid" ] && [[ $retries =~ ^[0-9]+$ && $failures =~ ^[0-9]+$ ]] || return 0
+	case "$state" in
+		1) ok "Входящие пакеты · наблюдение работает" ;;
+		-1) warn "Входящие пакеты · наблюдение недоступно" ;;
+	esac
+	if [ "$failures" = 0 ]; then ok "Отправка · повторов %s, ошибок %s" "$retries" "$failures"
+	else warn "Отправка · повторов %s, ошибок %s" "$retries" "$failures"; fi
+}
+
 cmd_diag()
 {
 	need_root diag "$@"
@@ -92,7 +116,6 @@ cmd_diag()
 	echo "${B}zapret${N}"
 	if installed; then ok "установлен"; else bad "не установлен — запустить zapret.command"; fi
 	if running; then ok "работает, стратегия: %s" "$(current)"; else bad "не запущен"; hint start; fi
-	if nfqws_installed; then ok "движок nfqws (%s)" "$NQ_TAG"; else bad "движок nfqws не установлен — перезапустить стратегию"; hint restart; fi
 	if autostart_on; then ok "автозапуск включён"; else warn "автозапуск выключен"; fi
 	if watchdog_on; then ok "автопочинка включена"; else say "  %s· автопочинка выключена%s" "${D}" "${N}"; fi
 	if autoupdate_on; then ok "автообновление включено"; else say "  %s· автообновление выключено%s" "${D}" "${N}"; fi
@@ -134,6 +157,10 @@ cmd_diag()
 	elif crash_loop; then bad "движок перезапускался %s раз за 10 минут — поставить его заново" "$(engine_starts)"; hint repair; fi
 	echo
 
+	say "%sСостояние движка%s" "${B}" "${N}"
+	if nfqws_installed; then ok "движок nfqws (%s)" "$NQ_TAG"; else bad "движок nfqws не установлен — перезапустить стратегию"; hint restart; fi
+	engine_diag
+	echo
 	say "%sСеть%s" "${B}" "${N}"
 	if vpn_active && vpn_keep; then
 		ok "включён VPN — zapret работает с трафиком мимо тоннеля"

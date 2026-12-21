@@ -1,7 +1,44 @@
 # shellcheck shell=bash
 # zapret.sh: nfqws engine. Sourced by src/zapret.sh, which defines the constants.
 
-nfqws_installed() { [ -x "$RT/nfqws/bin/utunws" ] && [ "$(cat "$RT/nfqws/bin/VERSION" 2>/dev/null)" = "$NQ_TAG" ]; }
+nfqws_installed()
+{
+	local bin="$RT/nfqws/bin"
+	[ -x "$bin/utunws" ] && [ -x "$bin/zapret-tg" ] && [ -s "$bin/flowseal.dylib" ] &&
+		[ "$(cat "$bin/VERSION" 2>/dev/null)" = "$NQ_TAG" ]
+}
+
+# Verify the whole signed set after checking the archive digest. Keep original
+# inodes linked until all replacements succeed. VERSION is the commit marker.
+engine_stage()
+{
+	local b
+	for b in flowseal.dylib utunws zapret-tg; do
+		[ -f "$1/$b" ] && [ ! -L "$1/$b" ] && [ -s "$1/$b" ] &&
+			install -m 755 "$1/$b" "$2/$b" && codesign --verify --strict "$2/$b" || return 1
+	done
+	"$2/utunws" --version >/dev/null 2>&1 || return 1
+	if [ "$NQ_TAG" != utunws-9 ]; then "$2/utunws" --supports-shared-utun || return 1; fi
+	printf '%s\n' "$NQ_TAG" > "$2/VERSION"
+}
+
+engine_commit()
+{
+	local bin="$RT/nfqws/bin" b old changed=""
+	for b in flowseal.dylib utunws zapret-tg VERSION; do
+		if [ -e "$bin/$b" ]; then ln "$bin/$b" "$1/$b.old" || return 1; fi
+	done
+	for b in flowseal.dylib utunws zapret-tg VERSION; do
+		if ! mv -f "$1/$b" "$bin/$b"; then
+			for old in $changed; do
+				if [ -f "$1/$old.old" ]; then mv -f "$1/$old.old" "$bin/$old" || return 2
+				else rm -f "$bin/$old" || return 2; fi
+			done
+			return 1
+		fi
+		changed="$b $changed"
+	done
+}
 
 # the engine (utunws) and the Telegram proxy (zapret-tg): our release of engine/ (build/utunws.sh), checked
 # against a pinned checksum. the fake payloads are in the project (nfqws/bin, build/fakes.swift)
@@ -9,8 +46,8 @@ nfqws_install()
 {
 	nfqws_installed && return 0
 	say "%sСкачиваю движок nfqws (%s)…%s" "${B}" "$NQ_TAG" "${N}"
-	local tmp ret=1
-	tmp=$(mktemp -d)
+	local tmp stage="" ret=1
+	tmp=$(mktemp -d) || return 1
 	# GitHub drops a connection now and then: three more tries
 	if ! curl -fL --retry 3 --retry-delay 3 --retry-connrefused --progress-bar -o "$tmp/u.tar.gz" "https://github.com/$REPO/releases/download/$NQ_TAG/utunws.tar.gz"; then
 		bad "Не удалось скачать nfqws"
@@ -18,25 +55,21 @@ nfqws_install()
 		bad "Контрольная сумма nfqws не совпала"
 	elif ! mkdir "$tmp/x" || ! tar -xzf "$tmp/u.tar.gz" -C "$tmp/x"; then
 		bad "Не удалось распаковать nfqws"
-	else
-		mkdir -p "$RT/nfqws/bin"
-		# a new file in place of the old one, never over it: macOS kills every later start of a signed
-		# binary that was overwritten while it ran
-		local b
-		for b in flowseal.dylib utunws zapret-tg; do
-			[ -f "$tmp/x/bin/$b" ] || continue
-			cp "$tmp/x/bin/$b" "$RT/nfqws/bin/$b.new"
-			chown root:wheel "$RT/nfqws/bin/$b.new"
-			chmod 755 "$RT/nfqws/bin/$b.new"
-			mv -f "$RT/nfqws/bin/$b.new" "$RT/nfqws/bin/$b"
-		done
-		echo "$NQ_TAG" > "$RT/nfqws/bin/VERSION"
-		chown -R root:wheel "$RT/nfqws"
+	elif ! mkdir -p "$RT/nfqws/bin" || ! stage=$(mktemp -d "$RT/nfqws/.engine.XXXXXX"); then
+		bad "Не удалось распаковать"
+	elif ! engine_stage "$tmp/x/bin" "$stage"; then
+		bad "Не удалось проверить компоненты движка"
+	elif engine_commit "$stage"; then
 		# a running Telegram proxy is still the old binary: it restarts as the new one
 		launchctl kickstart -k system/$TG_LABEL >/dev/null 2>&1
 		ok "nfqws установлен"
 		ret=0
+	else
+		# Preserve backups for manual recovery if rollback itself failed.
+		[ "$?" != 2 ] || stage=
+		bad "Не удалось установить компоненты движка"
 	fi
+	[ -z "$stage" ] || rm -rf "$stage"
 	rm -rf "$tmp"
 	return $ret
 }

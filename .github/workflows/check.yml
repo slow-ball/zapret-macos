@@ -23,6 +23,10 @@ jobs:
       - name: unit tests
         run: |
           tests/unit.sh
+          /bin/bash tests/service_recovery.sh
+          /bin/bash tests/engine_install.sh
+          xcrun clang -Wall -Werror -fsanitize=address,undefined tests/tx_policy.c -o tx
+          ./tx
           bash tests/upgrade.sh
           python3 tests/check_timing.py
           python3 -m unittest discover -s tests

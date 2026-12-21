@@ -1,0 +1,73 @@
+name: zapret2 compatibility
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: zapret2-compatibility
+jobs:
+  version:
+    runs-on: macos-15-intel
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      sha: ${{ steps.compare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          have=$(awk '/^fetch .*bol-van\/zapret2 / {print $NF}' build/flowseal-runtime.sh)
+          tag=$(gh api repos/bol-van/zapret2/releases/latest -q .tag_name)
+          [[ "$have" =~ ^[0-9a-f]{40}$ && "$tag" =~ ^v?[0-9]+([.][0-9]+)+[a-z]?$ ]]
+          sha=$(gh api "repos/bol-van/zapret2/commits/$tag" -q .sha)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          state=$(gh api "repos/bol-van/zapret2/compare/$have...$sha" -q .status)
+          echo "[$tag · $state](https://github.com/bol-van/zapret2/compare/$have...$sha)" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$state" == ahead || "$state" == diverged ]] || exit 0
+          found=$(gh issue list --state all --search "in:title zapret2 $sha" --json title --jq '.[].title')
+          if ! grep -Fxq "zapret2 $sha" <<< "$found"; then echo "sha=$sha" >> "$GITHUB_OUTPUT"; fi
+  verify:
+    needs: version
+    if: needs.version.outputs.sha != ''
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test candidate in a disposable checkout
+        env:
+          SHA: ${{ needs.version.outputs.sha }}
+        run: |
+          set -eo pipefail
+          sed -i '' -E "/bol-van\/zapret2 /s/[0-9a-f]{40}$/$SHA/" build/flowseal-runtime.sh
+          build/utunws.sh dist
+          mkdir unpacked
+          tar -xzf dist/utunws.tar.gz -C unpacked
+          build/check-nfqws.sh unpacked/bin/utunws
+          /bin/bash tests/service_recovery.sh
+          /bin/bash tests/engine_install.sh
+          xcrun clang -Wall -Werror tests/tx_policy.c -o tx && ./tx
+  report:
+    needs: [version, verify]
+    if: always() && needs.version.outputs.sha != '' && (needs.verify.result == 'success' || needs.verify.result == 'failure')
+    runs-on: macos-15-intel
+    permissions:
+      issues: write
+    steps:
+      - name: Record result for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+          RESULT: ${{ needs.verify.result }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "zapret2 $SHA" \
+            --body "[Проверка совместимости]($url) · $RESULT. [Исходники](https://github.com/bol-van/zapret2/tree/$SHA). Версия в приложении не менялась."
