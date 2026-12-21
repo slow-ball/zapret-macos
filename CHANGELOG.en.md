@@ -2,12 +2,16 @@
 
 ## 1.0.7
 
-- Switching strategies keeps the network interface active.
+- Improved connection stability when switching strategies and networks.
+- Updated the zapret2 engine.
+- Optimized YouTube video loading.
 - Adaptive mode remembers settings for each network.
 - Favorite strategies are available from the menu bar.
-- The log shows possible causes of YouTube stalls.
+- Added check history and expanded diagnostics.
 - Transfer settings and custom strategies in one file.
-- zapret checks the archive and available disk space before updating.
+- Improved Telegram reliability and connection recovery.
+- Reduced background system load.
+- Fixed hangs when turning zapret on or off.
 
 ## 1.0.6
 
