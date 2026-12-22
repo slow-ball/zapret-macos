@@ -108,7 +108,7 @@ last=$(retry gh release list -R $R --limit 100 --json tagName -q '.[].tagName' |
 tag=$(sed -n 's/^APPTAG=\([^ ]*\).*/\1/p' src/zapret.sh)
 built=""
 # a build of this very commit may be there from a stopped run
-if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep >/dev/null -Fx "Версия $v" && git diff-tree --no-commit-id --name-only -r HEAD | grep -Fxq src/zapret.sh; then
+if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep >/dev/null -Fx "Версия $v" && git diff-tree --no-commit-id --name-only -r HEAD | grep >/dev/null -Fx src/zapret.sh; then
 	built=1
 fi
 if [ -z "$built" ]; then
