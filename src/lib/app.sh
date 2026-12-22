@@ -8,8 +8,33 @@ update_window_open()
 	[ "$(as_user /usr/bin/osascript -l JavaScript -e '
 		ObjC.import("AppKit")
 		const app = $.NSWorkspace.sharedWorkspace.frontmostApplication
-		ObjC.unwrap(app.bundleIdentifier) === "com.zapret-macos.app" && app.activationPolicy === 0 && !app.hidden
+		ObjC.unwrap(app.bundleIdentifier) === "com.zapret-macos.app" && String(app.activationPolicy) === "0" && !app.hidden
 	' 2>/dev/null)" = true ]
+}
+
+# Manual updates survive switching windows. A closed window becomes accessory.
+update_app_pid()
+{
+	as_user /usr/bin/osascript -l JavaScript -e '
+		ObjC.import("AppKit")
+		const apps = $.NSWorkspace.sharedWorkspace.runningApplications.js.filter(a =>
+			ObjC.unwrap(a.bundleIdentifier) === "com.zapret-macos.app")
+		if (apps.length === 1 && String(apps[0].activationPolicy) === "0" &&
+			ObjC.unwrap(apps[0].bundleURL.path) === "/Applications/zapret.app") apps[0].processIdentifier
+	' 2>/dev/null
+}
+
+bundle_version()
+{
+	/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist" 2>/dev/null
+}
+
+valid_app_bundle()
+{
+	[ -x "$1/Contents/MacOS/zapret" ] &&
+		[ "$(bundle_version "$1")" = "$VERSION" ] &&
+		[ "$(bundle_version "$1/Contents/PlugIns/ZapretWidget.appex")" = "$VERSION" ] &&
+		/usr/bin/codesign --verify --deep --strict "$1"
 }
 
 # installs zapret.app into /Applications: from the release, checked against the pinned checksum,
@@ -20,12 +45,13 @@ cmd_app()
 		as_user "$SELF" app "$@"
 		return
 	fi
-	local tmp ok=1 have
+	local tmp ok=1 have pid=""
 	if [ "$1" = --if-outdated ]; then
-		have=$(defaults read /Applications/zapret.app/Contents/Info.plist CFBundleShortVersionString 2>/dev/null)
+		have=$(bundle_version /Applications/zapret.app 2>/dev/null)
 		# only an older app is replaced: the scripts may be the older part, and a newer app stays
 		newer "$VERSION" "$have" || return 0
-		update_window_open || return 1
+		pid=$(update_app_pid)
+		[[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
 		say "Обновляю приложение: %s → %s" "${have:-?}" "$VERSION"
 	fi
 	tmp=$(mktemp -d)
@@ -47,18 +73,26 @@ cmd_app()
 	fi
 	if [ $ok = 0 ]; then
 		# Never wake the GUI after a quit during the download, including updates from old scripts.
-		if [ "$1" = --if-outdated ] && ! update_window_open; then
+		if [ "$1" = --if-outdated ] && [ "$(update_app_pid)" != "$pid" ]; then
 			rm -rf "$tmp"
 			return 1
 		fi
 		local swap
 		swap=$(mktemp -d /Applications/.zapret.XXXXXX) || { rm -rf "$tmp"; return 1; }
-		if ! ditto "$tmp/zapret.app" "$swap/zapret.app" || [ ! -x "$swap/zapret.app/Contents/MacOS/zapret" ] ||
-			{ [ "$1" = --if-outdated ] && ! update_window_open; }; then
+		if ! ditto "$tmp/zapret.app" "$swap/zapret.app" || ! valid_app_bundle "$swap/zapret.app" ||
+			{ [ "$1" = --if-outdated ] && [ "$(update_app_pid)" != "$pid" ]; }; then
 			rm -rf "$tmp" "$swap"
 			return 1
 		fi
-		if pgrep -u "$(id -u)" -x zapret >/dev/null; then
+		if [ -n "$pid" ]; then
+			kill -TERM "$pid" || { rm -rf "$tmp" "$swap"; return 1; }
+			local i
+			for ((i=0; i<50; i++)); do
+				kill -0 "$pid" 2>/dev/null || break
+				sleep 0.1
+			done
+			if kill -0 "$pid" 2>/dev/null; then rm -rf "$tmp" "$swap"; return 1; fi
+		elif pgrep -u "$(id -u)" -x zapret >/dev/null; then
 			osascript -e 'if application "zapret" is running then tell application "zapret" to quit' >/dev/null 2>&1
 			pkill -x zapret 2>/dev/null
 		fi

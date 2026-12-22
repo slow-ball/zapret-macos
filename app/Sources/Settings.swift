@@ -220,9 +220,9 @@ struct SettingsPage: View {
                 }
             },
             SettingsGroup(title: "О программе") {
-                SettingsRow(symbol: "info.circle.fill", tint: Theme.glow, title: "zapret \(s.version)", text: versionText) {
+                SettingsRow(symbol: "info.circle.fill", tint: Theme.glow, title: "zapret \(model.appVersion)", text: versionText) {
                     HStack(spacing: 8) {
-                        if model.updateAvailable {
+                        if model.versionsDiffer || model.updateAvailable {
                             Button("Обновить") { Task { await model.update() } }.buttonStyle(PillButtonStyle())
                         } else if model.checkingUpdates {
                             ProgressView().controlSize(.small)
@@ -238,7 +238,7 @@ struct SettingsPage: View {
                 ) {
                     Button("Показать") { model.showWhatsNew() }.buttonStyle(PillButtonStyle(tint: .gray))
                 }
-                if !s.previous.isEmpty {
+                if !model.versionsDiffer && !s.previous.isEmpty {
                     SettingsRow(
                         symbol: "clock.arrow.circlepath", tint: .gray, title: "Вернуть версию \(s.previous)",
                         text: "После возврата zapret пропустит текущую версию при автоматическом обновлении."
@@ -294,6 +294,7 @@ struct SettingsPage: View {
     }
 
     private var versionText: String.LocalizationValue {
+        if model.versionsDiffer { return "Служба \(model.status.version) · Обновление не завершено" }
         if model.updateAvailable { return "Доступна версия \(model.remoteVersion ?? "")" }
         return model.remoteVersion == nil ? "Обновления не проверялись" : "Последняя версия"
     }

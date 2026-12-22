@@ -1,14 +1,15 @@
 import AppKit
 
 enum DNSProvider: String, CaseIterable {
-    case webshift, dnsai, magicdns, malw
+    case webshift, dnsai, magicdns, malw, geodema
 
     var name: String {
         switch self {
         case .webshift: "WebShift DNS"
         case .dnsai: "DNS-AI"
         case .magicdns: "MagicDNS"
-        case .malw: "malw.link"
+        case .malw: "Malw.link"
+        case .geodema: "Geodema DNS"
         }
     }
 }

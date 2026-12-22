@@ -47,6 +47,7 @@ extension AppModel {
     }
 
     private func runCustom(_ args: [String], success: String) async -> String? {
+        guard !busy else { return L("Не получилось") }
         lastAction = Date()
         busy = true
         defer { busy = false }

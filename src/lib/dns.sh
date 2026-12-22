@@ -10,7 +10,8 @@ dns_providers()
 webshift|WebShift DNS|https://d.webshiftvpn.ru/dns-query|31.31.207.68|ru.webshiftvpn.dns
 dnsai|DNS-AI|https://dns.dns-ai.ru/dns-query|194.87.196.13 45.151.102.219|ru.dns-ai.profile
 magicdns|MagicDNS|https://dns.magicdns.ru/dns-query|217.144.190.216 109.120.187.249|ru.magicdns.dns.doh.main ru.magicdns.dns.dot.main
-malw|malw.link|https://dns.malw.link/dns-query|179.254.166.171 164.5.224.81|com.notjakob.apple-dns.3be4b4f7-2416-4264-874d-685deb49e9fa
+malw|Malw.link|https://dns.malw.link/dns-query|179.254.166.171 164.5.224.81|com.notjakob.apple-dns.3be4b4f7-2416-4264-874d-685deb49e9fa
+geodema|Geodema DNS|https://dns.geodema.love/dns-query|2.27.169.10 2.27.169.11|love.geodema.dns.encrypted-dns
 EOF2
 }
 
@@ -186,7 +187,7 @@ dns_probe()
 }
 
 # dns: public DNS 1.1.1.1 for the active connection (some providers answer YouTube with a stub).
-# dns webshift|dnsai|magicdns|malw: that provider for the whole system — macOS installs the profile only after the
+# dns webshift|dnsai|magicdns|malw|geodema: that provider for the whole system — macOS installs the profile only after the
 # user confirms it in System Settings, so the profile opens there. dns off: no provider.
 # dns status [--json]
 cmd_dns()

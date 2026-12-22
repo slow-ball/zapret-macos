@@ -112,7 +112,7 @@ struct MenuPanel: View {
 
     private var hero: some View {
         HStack(spacing: 16) {
-            PowerButton(on: model.status.running, busy: model.busy, size: 72) {
+            PowerButton(on: model.status.running, busy: model.powerBusy, size: 72) {
                 Task { await model.toggle() }
             }
             VStack(alignment: .leading, spacing: 4) {

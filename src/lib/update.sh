@@ -106,11 +106,11 @@ cmd_update()
 		# the files are new but the root copy the app and services use may not be: the project
 		# folder was replaced by hand, or an update stopped halfway
 		if [ "$SRC" != "$RT" ] && [ "$(cat "$RT/VERSION" 2>/dev/null)" != "$VERSION" ]; then
-			finish_update "$SELF"
+			finish_update "$SELF" || return 1
 			ok "Обновлено до %s" "$VERSION"
 		else
 			# the scripts are current, the app may not be: an update stopped before it was replaced
-			app_installed && cmd_app --if-outdated
+			if app_installed; then cmd_app --if-outdated || return 1; fi
 			ok "Установлена последняя версия (%s)" "$VERSION"
 		fi
 		return

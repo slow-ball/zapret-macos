@@ -542,6 +542,10 @@ PROFILE=ru.dns-ai.profile
 check "профиль с сайта DNS-AI узнаётся" eq "$(dns_active)" dnsai
 PROFILE=com.zapret-macos.dns.webshift
 check "свой профиль узнаётся" eq "$(dns_active)" webshift
+PROFILE=love.geodema.dns.encrypted-dns
+check "профиль Geodema с сайта" eq "$(dns_active)" geodema
+dns_profile geodema "$TMP/geo.mobileconfig"
+check "Geodema DoH" eq "$(/usr/libexec/PlistBuddy -c 'Print :PayloadContent:0:DNSSettings:ServerURL' "$TMP/geo.mobileconfig")" https://dns.geodema.love/dns-query
 PROFILE=com.example.other
 check "чужой профиль — не DNS" eq "$(dns_active)" ""
 unset -f profiles
@@ -660,9 +664,39 @@ closed_updates_fixture() (
 	cmd_update --auto && [ -e "$RT/download" ] && [ ! -e "$RT/launched" ]
 )
 check "закрытое окно: без обновлений и повторного запуска" closed_updates_fixture
+window_policy_fixture() (
+	# Run the actual JXA checks with a simulated NSRunningApplication.
+	as_user() {
+		local script=${5//ObjC/stub}
+		/usr/bin/osascript -l JavaScript -e "
+			const stub = {import: () => {}, unwrap: v => v}
+			const gui = {bundleIdentifier:'com.zapret-macos.app', activationPolicy:$policy,
+				bundleURL:{path:'/Applications/zapret.app'}, processIdentifier:123}
+			const mock = {NSWorkspace:{sharedWorkspace:{frontmostApplication:gui,runningApplications:{js:[gui]}}}}
+			${script//\$.NSWorkspace/mock.NSWorkspace}"
+	}
+	for policy in 0 '"0"'; do
+		update_window_open && [ "$(update_app_pid)" = 123 ] || return 1
+	done
+	policy='"1"'
+	! update_window_open && [ -z "$(update_app_pid)" ]
+)
+check "режим окна macOS может быть строкой или числом" window_policy_fixture
+partial_update_fixture() (
+	RT="$TMP/partial"; mkdir -p "$RT"
+	echo "$VERSION" > "$RT/VERSION"
+	need_root() { :; }; remote_version() { echo "$VERSION"; }
+	app_installed() { :; }; cmd_app() { return 1; }; finish_update() { return 1; }
+	ok() { touch "$RT/success"; }
+	cmd_update && return 1
+	echo 1.0.6 > "$RT/VERSION"
+	cmd_update && return 1
+	[ ! -e "$RT/success" ]
+)
+check "ошибка обновления службы или приложения не выдаётся за успех" partial_update_fixture
 app_update_gate_fixture() (
 	RT="$TMP/app-gate"; mkdir -p "$RT"
-	id() { echo 501; }; defaults() { echo 0.0.1; }; say() { :; }; bad() { :; }
+	id() { echo 501; }; bundle_version() { echo 0.0.1; }; update_app_pid() { return 1; }; say() { :; }; bad() { :; }
 	update_window_open() { return 1; }
 	curl() { touch "$RT/download"; return 1; }
 	APPSHA256="fixture"

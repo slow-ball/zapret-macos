@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.7.1
+
+- Fixed app and widget updates.
+- Improved reliability when starting and stopping zapret.
+- Added a check for mismatched app and service versions.
+- Added Geodema DNS.
+
 ## 1.0.7
 
 - Improved connection stability when switching strategies and networks.

@@ -32,7 +32,7 @@ extension AppModel {
             return
         }
         guard canCheckAutomatically, status.autoupdate else { return }
-        guard updateAvailable, let version = remoteVersion else { return }
+        guard !versionsDiffer, updateAvailable, let version = remoteVersion else { return }
         let marker = "/opt/zapret-macos/pending-release/version"
         if (try? String(contentsOfFile: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) == version { return }
         let result = await Shell.run(["update", "--stage", version], root: true)
@@ -100,7 +100,7 @@ extension AppModel {
     /// after an update: the changes of the new version, once. Not on the first launch
     func showWhatsNewOnce() {
         let seen = UserDefaults.standard.string(forKey: "seenVersion")
-        guard !status.version.isEmpty, seen != status.version else { return }
+        guard !versionsDiffer, !status.version.isEmpty, seen != status.version else { return }
         UserDefaults.standard.set(status.version, forKey: "seenVersion")
         if seen != nil { showWhatsNew() }
     }
@@ -137,6 +137,9 @@ extension AppModel {
     /// updates run without a password: the script installs only signed releases. a missing sudo rule falls
     /// back to the password dialog
     private func updateRun(_ args: [String], automatic: Bool = false) async -> Shell.Output {
+        guard !busy, check?.finished != false, deep?.finished != false else {
+            return Shell.Output(status: 1, out: "", err: L("Не получилось обновить"))
+        }
         lastAction = Date()
         busy = true
         defer { busy = false }
@@ -147,14 +150,22 @@ extension AppModel {
         if !automatic, r.needsPassword, !status.project.isEmpty {
             r = await Shell.admin(status.project + "/src/zapret.sh", args)
         }
+        record("update · exit=\(r.status) · app=\(appVersion) · service=\(status.version)")
         return r
     }
 
     func update() async {
         let r = await updateRun(["update"])
-        show(r.ok ? L("Обновлено") : L("Не получилось обновить"))
-        await refresh()
-        if r.ok { showWhatsNewOnce() }
+        let confirmed = await refreshStatus(afterCommand: true)
+        if !confirmed {
+            show(L("Не удалось проверить состояние zapret"))
+        } else if versionsDiffer {
+            show(L("Обновление не завершено. Открой zapret из «Программ» и повтори попытку."))
+        } else {
+            show(r.ok ? L("Обновлено") : r.timedOut ? r.err : L("Не получилось обновить"))
+            if r.ok { showWhatsNewOnce() }
+        }
+        await refresh(includeStatus: false)
         await checkIntegrity()
     }
 

@@ -134,7 +134,7 @@ struct MainView: View {
             Text(!model.statusConfirmed ? "Нет данных" : model.status.running ? "Работает" : "Выключен")
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
             Spacer()
-            Text(model.status.version).font(.system(size: 11)).foregroundStyle(.tertiary)
+            Text(model.appVersion).font(.system(size: 11)).foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

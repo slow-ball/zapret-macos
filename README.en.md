@@ -16,15 +16,20 @@
 
 </div>
 
+> [!IMPORTANT]
+> **Updating from 1.0.6 or 1.0.7?** We recommend a one-time manual update. The built-in updater may leave the old app and widget in place.
+>
+> Quit zapret, [download the DMG](https://github.com/slow-ball/zapret-macos/releases/latest/download/zapret.dmg) and replace zapret in Applications. Open it from there. If the app and service versions differ, click **Update**.
+
 <p align="center"><img src=".github/screenshots/hero.jpg" alt="The zapret window and the menu bar panel" width="100%"></p>
 
 ## Features
 
-- **Per-site adaptation.** zapret remembers what works for websites, YouTube video and Discord voice.
-- **Smart mode.** Handles known blocked sites, failing connections and your own site list.
-- **Telegram proxy.** Connect from the menu and switch routes automatically when a connection fails.
-- **Encrypted DNS.** Choose from four providers. zapret checks the connection after you install its profile.
-- **Signed updates.** Flowseal’s Windows strategies update automatically between app releases. Use the menu bar, widget or <kbd>⌃⌥Z</kbd>.
+- **YouTube and Discord.** zapret remembers what works for video and voice channels.
+- **Telegram.** The built-in proxy reconnects after interruptions.
+- **Strategies.** Automatic selection, favorites and individual tests. Flowseal strategies update automatically.
+- **Encrypted DNS.** Choose a provider and check the connection.
+- **Quick access.** Control zapret from the menu bar or widget.
 
 How it works and how it differs from SOCKS wrappers — [docs/why-zapret.en.md](docs/why-zapret.en.md).
 
@@ -68,7 +73,7 @@ password is needed once, for the macOS firewall rules; after that the app runs z
 but only through a fixed set of commands. The engine runs without root.
 
 The Telegram proxy decrypts nothing: the data is encrypted by Telegram itself. The DNS for neural networks
-are third-party free services (WebShift DNS, DNS-AI, MagicDNS, malw.link): they see which sites you open.
+are third-party free services (WebShift DNS, DNS-AI, MagicDNS, Malw.link, Geodema DNS): they see which sites you open.
 </details>
 
 <details>

@@ -20,6 +20,7 @@ final class AppModel {
     var events = LocalRecord.load("events", as: Activity.self)
     var measurements = LocalRecord.load("checks", as: Measurement.self)
     var busy = false
+    var powerBusy = false
     var toast: String?
     var loginItem = SMAppService.mainApp.status == .enabled
     /// screenshots for the README: a fixed state, no polling (Snapshot, ZAPRET_DEMO=1)
@@ -128,10 +129,18 @@ final class AppModel {
     var whatsNew: String?
     /// an update is offered when either part of zapret is behind the release: the app bundle and the
     /// scripts of the project are replaced separately, and one of them may be newer than the other
+    var appVersion: String {
+        if demo { return status.version }
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? status.version
+    }
+
+    var versionsDiffer: Bool {
+        !status.version.isEmpty && appVersion != status.version
+    }
+
     var updateAvailable: Bool {
         guard let r = remoteVersion else { return false }
-        let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        return [mine, status.version]
+        return [appVersion, status.version]
             .filter { !$0.isEmpty }
             .contains { r.compare($0, options: .numeric) == .orderedDescending }
     }

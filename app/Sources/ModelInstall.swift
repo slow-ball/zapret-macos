@@ -38,12 +38,8 @@ extension AppModel {
             let copy = Process()
             copy.executableURL = URL(fileURLWithPath: "/usr/bin/rsync")
             copy.arguments = ["-a", "--exclude", "lists/list-user.txt", "--exclude", "lists/list-exclude-user.txt", payload + "/", dest + "/"]
-            do { try copy.run() } catch {
-                installError = error.localizedDescription
-                return
-            }
-            copy.waitUntilExit()
-            guard copy.terminationStatus == 0 else {
+            let copied = await Shell.execute(copy, timeout: 120)
+            guard copied.ok else {
                 installError = L("Не удалось скопировать файлы в \(dest)")
                 return
             }
@@ -73,6 +69,7 @@ extension AppModel {
     }
 
     func uninstallZapret(everything: Bool) async {
+        guard !busy, check?.finished != false, deep?.finished != false else { return }
         busy = true
         let r = await Shell.admin(Shell.script, ["uninstall", "--yes"])
         busy = false

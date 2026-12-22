@@ -69,7 +69,7 @@ push_and_wait()
 caffeinate -ims -w $$ &
 
 say "Проверки перед релизом"
-[[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "не похоже на версию: $v"
+[[ $v =~ ^[0-9]+(\.[0-9]+){2,3}$ ]] || die "не похоже на версию: $v"
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" != main ] || die "запускать из ветки с работой, не из main"
 if ! git diff --quiet || ! git diff --cached --quiet; then die "есть незакоммиченные изменения"; fi
@@ -108,7 +108,7 @@ last=$(retry gh release list -R $R --limit 100 --json tagName -q '.[].tagName' |
 tag=$(sed -n 's/^APPTAG=\([^ ]*\).*/\1/p' src/zapret.sh)
 built=""
 # a build of this very commit may be there from a stopped run
-if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep >/dev/null -x "Сборка $v"; then
+if [ "$tag" = "utunws-$last" ] && git log -1 --format=%s | grep >/dev/null -Fx "Версия $v" && git diff-tree --no-commit-id --name-only -r HEAD | grep -Fxq src/zapret.sh; then
 	built=1
 fi
 if [ -z "$built" ]; then
@@ -125,7 +125,7 @@ if [ -z "$built" ]; then
 	# the engine of engine/ and the app of this very commit
 	sed -i '' -e "s/^APPTAG=utunws-[0-9]* /APPTAG=utunws-$n /" -e "s/^APPSHA256=.*/APPSHA256=$sha/" \
 		-e "s/^NQ_TAG=utunws-[0-9]* /NQ_TAG=utunws-$n /" -e "s/^NQ_SHA256=.*/NQ_SHA256=$nsha/" src/zapret.sh
-	git commit -qam "Сборка $v"
+	git commit -qm "Версия $v" -- src/zapret.sh
 	echo "  ✓ utunws-$n"
 	push_and_wait
 fi
@@ -149,8 +149,13 @@ state=$(retry gh release list -R $R --limit 100 --json tagName,isDraft \
 if [ -z "$state" ]; then
 	git tag -f "v$v"
 	retry git push -q origin "refs/tags/v$v"
-	awk -v h="## $v" '$0 == h { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > "$TMP/notes.md"
-	retry gh release create "v$v" -R $R -t "zapret $v" -F "$TMP/notes.md" --draft >/dev/null
+	{
+		if [ "$v" = 1.0.7.1 ]; then
+			printf '%s\n' '> [!IMPORTANT]' '> При переходе с 1.0.6 и 1.0.7 рекомендуем один раз обновиться вручную. Полностью закройте zapret, скачайте DMG и замените приложение в «Программах».'
+		fi
+		awk -v h="## $v" '$0 == h { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md
+	} > "$TMP/notes.md"
+	retry gh release create "v$v" -R $R -t "$v" -F "$TMP/notes.md" --draft >/dev/null
 	state=draft
 fi
 # a draft from a stopped run is resumed only for this very commit: anything else would publish old files
@@ -173,7 +178,7 @@ retry gh repo clone $TAP "$TMP/tap" -- -q
 	git config user.email 346082081+slow-ball@users.noreply.github.com
 	sed -i '' -E -e "s/version \"[^\"]+\"/version \"$v\"/" -e "s/sha256 \"[0-9a-f]{64}\"/sha256 \"$dmg\"/" Casks/zapret.rb
 	if ! git diff --quiet; then
-		git commit -qam "zapret $v"
+		git commit -qam "Версия $v"
 		retry git push -q
 	fi
 )

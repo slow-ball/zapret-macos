@@ -48,6 +48,7 @@ extension AppModel {
     }
 
     func learn() async {
+        guard !busy, check?.finished != false, deep?.finished != false else { return }
         learning = true
         // the other switches wait: learn swaps the engine's settings while it tests
         busy = true

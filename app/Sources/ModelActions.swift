@@ -9,13 +9,24 @@ extension AppModel {
         guard !busy, check?.finished != false, deep?.finished != false else { return false }
         lastAction = Date()
         busy = true
-        defer { busy = false }
+        let command = args.first ?? ""
+        powerBusy = command == "start" || command == "stop"
+        let began = ProcessInfo.processInfo.systemUptime
+        defer {
+            powerBusy = false
+            busy = false
+        }
         var r = await Shell.run(args, root: true)
         if r.needsPassword {
             r = await Shell.admin(Shell.script, args)
         }
         let confirmed = await refreshStatus(afterCommand: true)
-        if r.timedOut || (r.ok && !confirmed) {
+        if powerBusy {
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - began) * 1000)
+            record("\(command) · \(elapsed) ms · exit=\(r.status) · confirmed=\(confirmed) · app=\(appVersion) · service=\(status.version)")
+        }
+        let unexpectedState = powerBusy && status.running != (command == "start")
+        if r.timedOut || (r.ok && (!confirmed || unexpectedState)) {
             let message = r.timedOut ? r.err : L("Не удалось проверить состояние zapret")
             record(message + " · " + (args.first ?? ""))
             show(message)

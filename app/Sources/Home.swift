@@ -9,7 +9,7 @@ struct HomePage: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 28) {
             hero
-            if model.updateAvailable, let v = model.remoteVersion { updateBanner(v) }
+            if model.versionsDiffer || model.updateAvailable { updateBanner(model.remoteVersion ?? model.appVersion) }
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "Сервисы", action: ("Проверить ещё раз", { Task { await model.recheckServices() } }))
                 if let notice = model.serviceNotice {
@@ -67,7 +67,7 @@ struct HomePage: View {
 
     private var hero: some View {
         HStack(spacing: 30) {
-            Orb(on: model.status.running, busy: model.busy, size: 132) { Task { await model.toggle() } }
+            Orb(on: model.status.running, busy: model.powerBusy, size: 132) { Task { await model.toggle() } }
             VStack(alignment: .leading, spacing: 8) {
                 Text(!model.statusConfirmed ? "Нет данных" : model.status.running ? "Работает" : "Выключен")
                     .font(.system(size: 44, weight: .heavy, design: .rounded))
@@ -107,8 +107,13 @@ struct HomePage: View {
         HStack(spacing: 14) {
             IconTile(symbol: "sparkles", gradient: Theme.aurora)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Доступна версия \(v)").font(.system(size: 14, weight: .semibold, design: .rounded))
-                Text("Свежие стратегии и исправления").font(.system(size: 12)).foregroundStyle(.secondary)
+                if model.versionsDiffer {
+                    Text("Обновление не завершено").font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Text("Приложение \(model.appVersion) · Служба \(model.status.version)").font(.system(size: 12)).foregroundStyle(.secondary)
+                } else {
+                    Text("Доступна версия \(v)").font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Text("Свежие стратегии и исправления").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
             }
             Spacer()
             Button("Обновить") { Task { await model.update() } }.buttonStyle(PillButtonStyle())

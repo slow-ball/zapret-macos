@@ -50,15 +50,22 @@ enum Shell {
     }
 
     static func run(_ args: [String], root: Bool = false) async -> Output {
-        let timeout: TimeInterval?
-        switch args.first {
+        await execute(process(args, root: root), timeout: commandTimeout(args.first))
+    }
+
+    static func commandTimeout(_ command: String?) -> TimeInterval {
+        let timeout: TimeInterval
+        switch command {
         case "status": timeout = 6
         case "stop": timeout = 30
         // The script may wait for a background search, reload, then do a cold start.
         case "start": timeout = 65
-        default: timeout = nil
+        case "update": timeout = 900
+        case "install", "uninstall", "pack", "site", "learn", "check", "diag": timeout = 600
+        case "list", "found", "ladder": timeout = 15
+        default: timeout = 120
         }
-        return await execute(process(args, root: root), timeout: timeout)
+        return timeout
     }
 
     // A child of the script may keep stdout or stderr open after the command exits.
@@ -120,7 +127,10 @@ enum Shell {
                 p.standardInput = input
                 _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
             }
-            let out = Pipe(), err = Pipe()
+            // Drain errors independently so a full stderr pipe cannot block stdout.
+            guard let err = try? scratch() else { return Output(status: -1, out: "", err: L("Не получилось")) }
+            defer { try? err.close() }
+            let out = Pipe()
             p.standardOutput = out
             p.standardError = err
             do { try p.run() } catch {
@@ -144,8 +154,9 @@ enum Shell {
                     buffer.removeSubrange(buffer.startIndex...nl)
                 }
             }
-            let e = (try? err.fileHandleForReading.readToEnd()) ?? nil
             p.waitUntilExit()
+            try? err.seek(toOffset: 0)
+            let e = try? err.readToEnd()
             return Output(status: p.terminationStatus, out: "", err: String(decoding: e ?? Data(), as: UTF8.self))
         }.value
     }
@@ -157,20 +168,10 @@ enum Shell {
         if Snapshot.folder != nil { return Output(status: 1, out: "", err: "нужен пароль администратора") }
         let command = "cd / && " + ([script] + args).map(quote).joined(separator: " ")
         let source = "do shell script \(appleString(command)) with administrator privileges"
-        if args.first == "start" || args.first == "stop" {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            p.arguments = ["-"]
-            return await execute(p, timeout: 120, input: source)
-        }
-        return await Task.detached(priority: .userInitiated) {
-            var error: NSDictionary?
-            let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
-            if let error {
-                return Output(status: 1, out: "", err: (error[NSAppleScript.errorMessage] as? String) ?? "")
-            }
-            return Output(status: 0, out: result?.stringValue ?? "", err: "")
-        }.value
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-"]
+        return await execute(p, timeout: max(120, commandTimeout(args.first)), input: source)
     }
 
     private static func process(_ args: [String], root: Bool) -> Process {
